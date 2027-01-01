@@ -113,6 +113,8 @@
         <file>logo/icon-macOS.png</file>
         <file>logo/icon-macOS@2x.png</file>
         <file>logo/icon.svg</file>
+        <file>logo/serialagent.svg</file>
+        <file>logo/serialagent.png</file>
         <file>logo/start-dark.svg</file>
         <file>logo/start.svg</file>
         <file>messages/gpl3/Welcome_AR.txt</file>
@@ -136,48 +138,6 @@
         <file>messages/gpl3/Welcome_UK.txt</file>
         <file>messages/gpl3/Welcome_VI.txt</file>
         <file>messages/gpl3/Welcome_ZH.txt</file>
-        <file>messages/pro/Welcome_AR.txt</file>
-        <file>messages/pro/Welcome_CZ.txt</file>
-        <file>messages/pro/Welcome_DE.txt</file>
-        <file>messages/pro/Welcome_EN.txt</file>
-        <file>messages/pro/Welcome_ES.txt</file>
-        <file>messages/pro/Welcome_FR.txt</file>
-        <file>messages/pro/Welcome_HE.txt</file>
-        <file>messages/pro/Welcome_HI.txt</file>
-        <file>messages/pro/Welcome_IT.txt</file>
-        <file>messages/pro/Welcome_JA.txt</file>
-        <file>messages/pro/Welcome_KO.txt</file>
-        <file>messages/pro/Welcome_NL.txt</file>
-        <file>messages/pro/Welcome_PL.txt</file>
-        <file>messages/pro/Welcome_PT.txt</file>
-        <file>messages/pro/Welcome_RO.txt</file>
-        <file>messages/pro/Welcome_RU.txt</file>
-        <file>messages/pro/Welcome_SV.txt</file>
-        <file>messages/pro/Welcome_TR.txt</file>
-        <file>messages/pro/Welcome_UK.txt</file>
-        <file>messages/pro/Welcome_VI.txt</file>
-        <file>messages/pro/Welcome_ZH.txt</file>
-        <file>messages/trial/Welcome_AR.txt</file>
-        <file>messages/trial/Welcome_CZ.txt</file>
-        <file>messages/trial/Welcome_DE.txt</file>
-        <file>messages/trial/Welcome_EN.txt</file>
-        <file>messages/trial/Welcome_ES.txt</file>
-        <file>messages/trial/Welcome_FR.txt</file>
-        <file>messages/trial/Welcome_HE.txt</file>
-        <file>messages/trial/Welcome_HI.txt</file>
-        <file>messages/trial/Welcome_IT.txt</file>
-        <file>messages/trial/Welcome_JA.txt</file>
-        <file>messages/trial/Welcome_KO.txt</file>
-        <file>messages/trial/Welcome_NL.txt</file>
-        <file>messages/trial/Welcome_PL.txt</file>
-        <file>messages/trial/Welcome_PT.txt</file>
-        <file>messages/trial/Welcome_RO.txt</file>
-        <file>messages/trial/Welcome_RU.txt</file>
-        <file>messages/trial/Welcome_SV.txt</file>
-        <file>messages/trial/Welcome_TR.txt</file>
-        <file>messages/trial/Welcome_UK.txt</file>
-        <file>messages/trial/Welcome_VI.txt</file>
-        <file>messages/trial/Welcome_ZH.txt</file>
         <file>messages/Acknowledgements.txt</file>
         <file>scripts/annotations/cobs.js</file>
         <file>scripts/annotations/fixed_records.js</file>
@@ -464,5 +424,6 @@
         <file>markdown-viewer.html</file>
         <file>properties/dataset.json</file>
         <file>properties/schema.json</file>
+            <file alias="legal/GPL-3.0-or-later.txt">../../LICENSES/GPL-3.0-or-later.txt</file>
     </qresource>
 </RCC>

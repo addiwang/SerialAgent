@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01.
  */
 
 #include "Misc/ContextRegistry.h"
@@ -132,6 +134,7 @@
 {
   return {
     QStringLiteral("Cpp_AppName"),
+    QStringLiteral("Cpp_GplLicenseText"),
     QStringLiteral("Cpp_ScreenList"),
     QStringLiteral("Cpp_AppVersion"),
     QStringLiteral("Cpp_AppCommit"),

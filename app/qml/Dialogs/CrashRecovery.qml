@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01.
  */
 
 import QtQuick
@@ -56,7 +58,7 @@ Widgets.SmartDialog {
       wrapMode: Text.WordWrap
       font: Cpp_Misc_CommonFonts.boldUiFont
       color: Cpp_ThemeManager.colors["text"]
-      text: qsTr("Serial Studio has closed unexpectedly several times in a row.")
+      text: qsTr("SerialAgent has closed unexpectedly several times in a row.")
     }
 
     //
@@ -112,7 +114,7 @@ Widgets.SmartDialog {
       wrapMode: Text.WordWrap
       font: Cpp_Misc_CommonFonts.uiFont
       color: Cpp_ThemeManager.colors["text"]
-      text: qsTr("Pick a recovery action. Serial Studio will quit after applying it so the next launch starts clean.")
+      text: qsTr("Pick a recovery action. SerialAgent will quit after applying it so the next launch starts clean.")
     }
 
     //

@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01.
  */
 
 import QtQuick
@@ -33,7 +35,7 @@ Widgets.SmartDialog {
   //
   // Custom properties
   //
-  readonly property string appName: Cpp_CommercialBuild ? "Serial Studio Pro" : "Serial Studio"
+  readonly property string appName: "SerialAgent"
   readonly property int year: new Date().getFullYear()
   readonly property string buildTag: Cpp_AppCommit !== ""
                                      ? Cpp_AppCommit.substring(0, 7)
@@ -80,8 +82,8 @@ Widgets.SmartDialog {
             smooth: true
             sourceSize.width: 128
             anchors.centerIn: parent
-            source: Qt.platform.os === "osx" ? "qrc:/logo/icon-macOS.png" :
-                                               "qrc:/logo/icon.svg"
+            source: Qt.platform.os === "osx" ? "qrc:/logo/serialagent.png" :
+                                               "qrc:/logo/serialagent.svg"
           }
         }
 
@@ -127,7 +129,7 @@ Widgets.SmartDialog {
 
           Label {
             opacity: 0.8
-            text: qsTr("Copyright © %1 %2").arg(root.year).arg(Cpp_AppOrganization)
+            text: qsTr("Copyright © %1 %2 · SerialAgent contributors").arg(root.year).arg(Cpp_AppOrganization)
           }
 
           Label {
@@ -139,13 +141,12 @@ Widgets.SmartDialog {
       }
 
       //
-      // GPLv3 License label for Qt open source build
+      // GPLv3 license label (always shown so About carries Appropriate Legal Notice)
       //
       Label {
         opacity: 0.8
         Layout.fillWidth: true
         Layout.minimumWidth: 360
-        visible: !Cpp_CommercialBuild
         Layout.maximumWidth: _logo.implicitWidth
         wrapMode: Label.WrapAtWordBoundaryOrAnywhere
         text: qsTr("%1 is free software: you can redistribute it and/or modify " +
@@ -155,52 +156,7 @@ Widgets.SmartDialog {
                    "%1 is distributed in the hope that it will be useful, but " +
                    "WITHOUT ANY WARRANTY; without even the implied warranty of " +
                    "MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. " +
-                   "See the GNU General Public License for more details.").arg(Cpp_AppName)
-      }
-
-      //
-      // License label for activated commercial-build
-      //
-      Label {
-        opacity: 0.8
-        Layout.fillWidth: true
-        Layout.maximumWidth: _logo.implicitWidth
-        wrapMode: Label.WrapAtWordBoundaryOrAnywhere
-        visible: Cpp_CommercialBuild && Cpp_Licensing_Polar.isActivated
-        text: qsTr("This configuration is licensed for commercial and proprietary use. " +
-                   "It may be used in closed-source and commercial applications, " +
-                   "subject to the terms of the commercial license.")
-      }
-
-      //
-      // License label for non-activated commercial-build
-      //
-      Label {
-        opacity: 0.8
-        Layout.fillWidth: true
-        Layout.maximumWidth: _logo.implicitWidth
-        wrapMode: Label.WrapAtWordBoundaryOrAnywhere
-        visible: Cpp_CommercialBuild && !Cpp_Licensing_Polar.isActivated
-        text: qsTr("This configuration is for personal and evaluation purposes only. " +
-                   "Commercial use is prohibited unless a valid commercial " +
-                   "license is activated.")
-      }
-
-      //
-      // License label for all commercial builds
-      //
-      Label {
-        opacity: 0.7
-        Layout.fillWidth: true
-        visible: Cpp_CommercialBuild
-        Layout.maximumWidth: _logo.implicitWidth
-        wrapMode: Label.WrapAtWordBoundaryOrAnywhere
-        text: qsTr("This software is provided 'as is' without warranty of " +
-                   "any kind, express or implied, including but not limited " +
-                   "to the warranties of merchantability or fitness for a " +
-                   "particular purpose. In no event shall the author be " +
-                   "liable for any damages arising from the use of this " +
-                   "software.")
+                   "See the GNU General Public License for more details.").arg(root.appName)
       }
 
       //
@@ -211,42 +167,12 @@ Widgets.SmartDialog {
       }
 
       //
-      // License management
-      //
-      Widgets.PushButton {
-        Layout.fillWidth: true
-        enabled: !app.runtimeMode
-        text: qsTr("Manage License")
-        onClicked: app.showLicenseDialog()
-        visible: Cpp_CommercialBuild && !app.runtimeMode
-      }
-
-      //
-      // Donate button (free & GPL3)
-      //
-      Widgets.PushButton {
-        text: qsTr("Donate")
-        Layout.fillWidth: true
-        visible: !app.proVersion
-        onClicked: donateDialog.activate()
-      }
-
-      //
-      // Check for updates
-      //
-      Widgets.PushButton {
-        Layout.fillWidth: true
-        text: qsTr("Check for Updates")
-        onClicked: app.checkForUpdates()
-      }
-
-      //
-      // License Agreement
+      // License Agreement (opens the offline bundled GPLv3 full text)
       //
       Widgets.PushButton {
         Layout.fillWidth: true
         text: qsTr("License Agreement")
-        onClicked: Qt.openUrlExternally("https://github.com/Serial-Studio/Serial-Studio/blob/master/LICENSE.md")
+        onClicked: licenseTextDialog.open()
       }
 
       //
@@ -255,7 +181,7 @@ Widgets.SmartDialog {
       Widgets.PushButton {
         Layout.fillWidth: true
         text: qsTr("Report Bug")
-        onClicked: Qt.openUrlExternally("https://github.com/Serial-Studio/Serial-Studio/issues")
+        onClicked: Qt.openUrlExternally("https://github.com/addiwang/SerialAgent/issues")
       }
 
       //
@@ -286,7 +212,7 @@ Widgets.SmartDialog {
       Widgets.PushButton {
         text: qsTr("Website")
         Layout.fillWidth: true
-        onClicked: Qt.openUrlExternally("https://serial-studio.com/")
+        onClicked: Qt.openUrlExternally("https://github.com/addiwang/SerialAgent")
       }
 
       //
@@ -305,4 +231,40 @@ Widgets.SmartDialog {
         onClicked: root.close()
       }
     }
+
+  Dialog {
+    id: licenseTextDialog
+
+    parent: Overlay.overlay
+    modal: true
+    title: qsTr("GNU General Public License v3.0")
+    standardButtons: Dialog.Close
+    anchors.centerIn: parent
+    width: Math.min(root.width - 32, 720)
+    height: Math.min(root.height - 32, 600)
+
+    contentItem: ColumnLayout {
+      spacing: 8
+
+      Label {
+        Layout.fillWidth: true
+        wrapMode: Label.WrapAtWordBoundaryOrAnywhere
+        font.pixelSize: 11
+        text: qsTr("Copyright (c) 2020–2026 Alex Spataru and SerialAgent contributors. Licensed under GPL-3.0-or-later. This software comes with ABSOLUTELY NO WARRANTY.")
+      }
+
+      ScrollView {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+
+        TextArea {
+          readOnly: true
+          text: Cpp_GplLicenseText
+          font.pixelSize: 11
+          wrapMode: TextArea.NoWrap
+        }
+      }
+    }
+  }
 }

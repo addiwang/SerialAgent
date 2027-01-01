@@ -17,6 +17,7 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ * Modified for SerialAgent on 2027-01-01.
  */
 
 import QtCore
@@ -257,20 +258,20 @@ Widgets.SmartWindow {
   //
   function updateDocumentTitle() {
     if (CLI_DEPLOYMENT_TITLE.length > 0)
-      documentTitle = CLI_DEPLOYMENT_TITLE
+      documentTitle = CLI_DEPLOYMENT_TITLE + " - SerialAgent"
 
     else if (Cpp_AppState.operationMode == SerialStudio.ConsoleOnly)
-      documentTitle = qsTr("Console Only Mode")
+      documentTitle = qsTr("Console Only Mode") + " - SerialAgent"
 
     else if (Cpp_AppState.operationMode == SerialStudio.QuickPlot)
-      documentTitle = qsTr("Quick Plot Mode")
+      documentTitle = qsTr("Quick Plot Mode") + " - SerialAgent"
 
     // Prefer the project title whenever it's set
     else if (Cpp_JSON_ProjectModel.title.length > 0)
-      documentTitle = Cpp_JSON_ProjectModel.title
+      documentTitle = Cpp_JSON_ProjectModel.title + " - SerialAgent"
 
     else
-      documentTitle = qsTr("Empty Project")
+      documentTitle = qsTr("Empty Project") + " - SerialAgent"
   }
 
   //
@@ -752,7 +753,7 @@ Widgets.SmartWindow {
           Layout.alignment: Qt.AlignHCenter
           text: Cpp_JSON_ProjectModel.title.length > 0
                 ? Cpp_JSON_ProjectModel.title
-                : qsTr("Serial Studio")
+                : qsTr("SerialAgent")
           font: Cpp_Misc_CommonFonts.customUiFont(1.4, true)
           color: Cpp_ThemeManager.colors["text"]
         }

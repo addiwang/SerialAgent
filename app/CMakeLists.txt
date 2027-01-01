@@ -17,6 +17,7 @@
 # For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+# Modified for SerialAgent on 2027-01-01
 
 #---------------------------------------------------------------------------------------------------
 # Application module setup
@@ -769,25 +770,17 @@ if(WIN32)
      _WINSOCKAPI_
   )
 elseif(APPLE)
-  if(BUILD_COMMERCIAL)
-    set(INFO_MACOSX "${CMAKE_CURRENT_SOURCE_DIR}/deploy/macOS/info-pro.plist")
-  else()
-    set(INFO_MACOSX "${CMAKE_CURRENT_SOURCE_DIR}/deploy/macOS/info-gpl3.plist")
-  endif()
-
-  set(ICON_MACOSX "${CMAKE_CURRENT_SOURCE_DIR}/deploy/macOS/AppIcon.icns")
-  set(ASSETS_MACOSX "${CMAKE_CURRENT_SOURCE_DIR}/deploy/macOS/Assets.car")
+  set(INFO_MACOSX "${CMAKE_CURRENT_SOURCE_DIR}/deploy/macOS/info-gpl3.plist")
+  set(ICON_MACOSX "${CMAKE_CURRENT_SOURCE_DIR}/deploy/macOS/SerialAgent.icns")
 
   set_source_files_properties(
     ${ICON_MACOSX}
-    ${ASSETS_MACOSX}
     PROPERTIES MACOSX_PACKAGE_LOCATION "Resources"
   )
 
   set(SOURCES
     ${SOURCES}
     ${ICON_MACOSX}
-    ${ASSETS_MACOSX}
   )
 endif()
 

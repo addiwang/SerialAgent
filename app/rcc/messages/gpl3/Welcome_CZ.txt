@@ -3,15 +3,4 @@ Tento software je zdarma a open source pod licencí GNU GPLv3. Můžete jej
 používat, upravovat a redistribuovat, pokud odvozená díla zůstanou open source
 za stejných podmínek.
 
-→ Zdroj:   https://github.com/serial-studio/serial-studio
-
-Líbí se vám tento projekt? Zvažte podporu vývoje s Serial Studio Pro:
-→ https://serial-studio.com/buy
-
-Funkce Pro:
-→ Vizualizace MQTT a 3D
-→ Ovladače Audio, CAN Bus, Modbus, USB, HID a Process I/O
-→ Výstupní widgety, export MDF4 a přenosy XMODEM/YMODEM/ZMODEM
-→ Historian, Proměnné a transformace hodnot (JS + Lua)
-→ Projekty s více zdroji a vlastní pracovní plochy
-→ Komerční licence (bez povinností GPL)
+SerialAgent source: https://github.com/addiwang/SerialAgent

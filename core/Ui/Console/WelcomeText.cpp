@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01: SerialAgent branding and GPLv3-only welcome text.
  */
 
 #include "Console/WelcomeText.h"
@@ -26,7 +28,6 @@
 #include <QObject>
 
 #include "Core/LanguageTable.h"
-#include "Core/License.h"
 #include "Core/SSAssert.h"
 
 //--------------------------------------------------------------------------------------------------
@@ -34,80 +35,36 @@
 //--------------------------------------------------------------------------------------------------
 
 /**
- * @brief The ordinal the root publishes for a trial entitlement; anything above it is a paid tier.
- */
-static constexpr quint8 kTrialTier = 2;
-
-/**
- * @brief The column budget the welcome guide is written for; the terminal never wraps narrower.
- */
-static constexpr int kGuideColumns = 80;
-
-/**
- * @brief Resolves the resource path of the welcome text variant this build and licence get:
- *        paid tiers read pro, and a trial or any unentitled state reads trial (spec 0128).
- */
-[[nodiscard]] static QString welcomeTextPath(const QString& lang)
-{
-#ifdef BUILD_COMMERCIAL
-  if (Core::License::activated() && Core::License::tier() > kTrialTier)
-    return ":/messages/pro/Welcome_" + lang + ".txt";
-
-  return ":/messages/trial/Welcome_" + lang + ".txt";
-#else
-  return ":/messages/gpl3/Welcome_" + lang + ".txt";
-#endif
-}
-
-/**
- * @brief The one-line passive licensing status (spec 0092 R4): trial days while a trial runs,
- *        the expired note afterwards, nothing for paid, first-run or GPL builds. Riding the
- *        welcome text keeps it regenerating on every LicenseStateChanged reprint.
- */
-[[nodiscard]] static QString licenseStatusLine()
-{
-#ifdef BUILD_COMMERCIAL
-  const int trial_days = Core::License::trialDaysRemaining();
-  if (Core::License::activated() && Core::License::tier() <= kTrialTier && trial_days >= 0)
-    return QObject::tr("Pro trial: %n day(s) remaining.", "", trial_days) + "\n";
-
-  if (Core::License::trialExpired() && !Core::License::activated())
-    return QObject::tr("Pro trial expired. Activate a license to connect to a device.") + "\n";
-#endif
-
-  return QString();
-}
-
-/**
- * @brief Returns the localized welcome guide for @p language, with a trailing newline.
+ * @brief Returns the GPLv3 welcome text for the selected language (SerialAgent is GPLv3-only).
  */
 QString Console::welcomeConsoleText(const Misc::Translator::Language language)
 {
   const auto lang = Misc::LanguageTable::welcomeCode(language);
 
   QString text = QObject::tr("Failed to load welcome text :(") + QStringLiteral("\n");
-  QFile file(welcomeTextPath(lang));
+  QFile file(":/messages/gpl3/Welcome_" + lang + ".txt");
   if (file.open(QFile::ReadOnly)) {
     text = QString::fromUtf8(file.readAll());
     file.close();
   }
 
-  return text + licenseStatusLine();
+  return text;
 }
 
+static constexpr int kGuideColumns = 80;
+
 /**
- * @brief Returns the ASCII-art Serial Studio banner that opens the console welcome guide.
+ * @brief Returns the ASCII-art SerialAgent banner for the console welcome guide.
  */
 QString Console::welcomeLogo()
 {
-  // clang-format off
-  // code-verify off
-  static const QString logo = \
-    "▒█▀▀▀█ ▒█▀▀▀ ▒█▀▀█ ▀█▀ ▒█▀▀█ ▒█░░░   ▒█▀▀▀█ ▀▀█▀▀ ▒█░▒█ ▒█▀▀▄ ▀█▀ ▒█▀▀▀█\n" \
-    "░▀▀▀▄▄ ▒█▀▀▀ ▒█▄▄▀ ▒█░ ▒█▄▄█ ▒█░░░   ░▀▀▀▄▄ ░▒█░░ ▒█░▒█ ▒█░▒█ ▒█░ ▒█░░▒█\n" \
-    "▒█▄▄▄█ ▒█▄▄▄ ▒█░▒█ ▄█▄ ▒█░▒█ ▒█▄▄█   ▒█▄▄▄█ ░▒█░░ ░▀▄▄▀ ▒█▄▄▀ ▄█▄ ▒█▄▄▄█\n\n";
-  // code-verify on
-  // clang-format on
+  static const QString logo = QString::fromUtf8(
+    " ███  █████ ████  █████  ███  █          ███   ███  █████ █   █ █████\n"
+    "█     █     █   █   █   █   █ █         █   █ █     █     ██  █   █\n"
+    " ███  ████  ████    █   █████ █         █████ █ ███ ████  █ █ █   █\n"
+    "    █ █     █  █    █   █   █ █         █   █ █   █ █     █  ██   █\n"
+    "████  █████ █   █ █████ █   █ █████     █   █  ███  █████ █   █   █\n"
+  );
 
   return logo;
 }

@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01: GPL-only output row helpers.
  */
 
 #include "ProjectEditor/EditorForms.h"
@@ -44,9 +46,7 @@
 #include "DataModel/ProjectModel.h"
 #include "DataModel/WidgetResolution.h"
 #include "IO/ConnectionManager.h"
-#include "ProjectEditor/EditorForms/OutputJoystickRows.h"
-#include "ProjectEditor/EditorForms/OutputStateRows.h"
-#include "ProjectEditor/EditorForms/OutputValueRows.h"
+#include "ProjectEditor/EditorForms/SaOutputRows.h"
 #include "ProjectEditor/EditorForms/SourceFramingRows.h"
 #include "ProjectEditor/Editors/DatasetTransformEditor.h"
 #include "ProjectEditor/ProjectEditor.h"

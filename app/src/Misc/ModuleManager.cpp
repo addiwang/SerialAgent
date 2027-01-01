@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01: prefer on-disk QML modules over pluginless qrc qmldirs.
  */
 
 #include "Misc/ModuleManager.h"
@@ -31,6 +33,7 @@
 
 #include <QColor>
 #include <QCoreApplication>
+#include <QLibraryInfo>
 #include <QFile>
 #include <QGuiApplication>
 #include <QJsonDocument>
@@ -314,6 +317,15 @@ Misc::ModuleManager::ModuleManager()
 {
   (void)Misc::Translator::instance();
   m_simdSettings = std::make_unique<Misc::SimdSettings>();
+
+  // Prefer Qt's on-disk QML import directory: embedded qrc qmldirs resolve pluginless when the
+  // dynamic QML plugins live on disk, leaving QtQuick without Loader.
+  auto importPaths = m_engine.importPathList();
+  importPaths.removeAll(QStringLiteral("qrc:/qt-project.org/imports"));
+  const QString diskQml = QLibraryInfo::path(QLibraryInfo::QmlImportsPath);
+  importPaths.removeAll(diskQml);
+  importPaths.prepend(diskQml);
+  m_engine.setImportPathList(importPaths);
 
   connect(&m_engine, &QQmlApplicationEngine::quit, this, &Misc::ModuleManager::onQuit);
 
@@ -1450,7 +1462,11 @@ void Misc::ModuleManager::registerAppMetadataProperties(QQmlContext* ctx, bool g
 #endif
 
   Misc::ContextRegistry registry;
+  QFile gplFile(QStringLiteral(":/legal/GPL-3.0-or-later.txt"));
+  const QString gplText = gplFile.open(QFile::ReadOnly) ? QString::fromUtf8(gplFile.readAll()) : QString();
+
   registry.add("Cpp_AppName", QVariant(QStringLiteral(APP_NAME)));
+  registry.add("Cpp_GplLicenseText", QVariant(gplText));
   registry.add("Cpp_ScreenList", QVariant(screenList));
   registry.add("Cpp_AppVersion", QVariant(QStringLiteral(APP_VERSION)));
   registry.add("Cpp_AppCommit", QVariant(QStringLiteral(APP_COMMIT)));

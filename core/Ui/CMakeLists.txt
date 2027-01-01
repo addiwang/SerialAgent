@@ -345,9 +345,8 @@ target_sources(
   ProjectEditor/EditorSelection.cpp
   ProjectEditor/EditorTree.cpp
   ProjectEditor/EditorForms.cpp
-  ProjectEditor/EditorForms/OutputJoystickRows.cpp
-  ProjectEditor/EditorForms/OutputStateRows.cpp
-  ProjectEditor/EditorForms/OutputValueRows.cpp
+  ProjectEditor/EditorForms/SaOutputRows.h
+  ProjectEditor/EditorForms/SaOutputRows.cpp
   ProjectEditor/EditorForms/SourceFramingRows.cpp
   ProjectEditor/EditorCommit.cpp
   ProjectEditor/EditorSummaries.cpp
@@ -364,7 +363,6 @@ target_sources(
   ProjectEditor/Editors/EmbeddedCodeEditorItem.cpp
   ProjectEditor/Editors/ControlScriptEditor.cpp
   ProjectEditor/Editors/TransformLibraryEditor.cpp
-  ProjectEditor/Editors/PublisherScriptEditor.cpp
   ProjectEditor/Editors/MacroEditor.cpp
   ProjectEditor/Editors/SerialStudioCompleter.cpp
   ProjectEditor/Editors/FrameParserModel.cpp
@@ -398,7 +396,6 @@ target_sources(
   ProjectEditor/Editors/EmbeddedCodeEditorItem.h
   ProjectEditor/Editors/ControlScriptEditor.h
   ProjectEditor/Editors/TransformLibraryEditor.h
-  ProjectEditor/Editors/PublisherScriptEditor.h
   ProjectEditor/Editors/MacroEditor.h
   ProjectEditor/Editors/SerialStudioCompleter.h
   ProjectEditor/Editors/ExpressionHighlighter.h

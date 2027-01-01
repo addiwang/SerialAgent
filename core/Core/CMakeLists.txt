@@ -147,8 +147,6 @@ qt_add_library(
   Crypto/SimpleCrypt.cpp
   Crypto/MachineKey.h
   Crypto/MachineKey.cpp
-  Crypto/CredentialVault.h
-  Crypto/CredentialVault.cpp
   ThirdParty/atomicops.h
   ThirdParty/fast_float.h
   ThirdParty/readerwriterqueue.h

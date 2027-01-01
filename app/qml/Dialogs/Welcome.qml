@@ -17,6 +17,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
+ * Modified for SerialAgent on 2027-01-01.
  */
 
 import QtQuick
@@ -419,7 +420,7 @@ Widgets.SmartDialog {
               Layout.preferredWidth: 32
               Layout.preferredHeight: 32
               sourceSize: Qt.size(64, 64)
-              source: "qrc:/logo/icon.svg"
+              source: "qrc:/logo/serialagent.svg"
             }
 
             Label {

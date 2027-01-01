@@ -21,6 +21,7 @@
 
 #pragma once
 
+// Modified for SerialAgent on 2027-01-01
 #include <qglobal.h>
 
 // clang-format off
@@ -33,7 +34,7 @@
 // clang-format on
 
 #if defined(Q_OS_MAC) || defined(Q_OS_WIN)
-#  define APP_EXECUTABLE QStringLiteral("Serial-Studio")
+#  define APP_EXECUTABLE QStringLiteral("SerialAgent")
 #else
-#  define APP_EXECUTABLE QStringLiteral("serial-studio")
+#  define APP_EXECUTABLE QStringLiteral("serialagent")
 #endif

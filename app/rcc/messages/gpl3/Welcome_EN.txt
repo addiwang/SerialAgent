@@ -3,15 +3,4 @@ This software is free and open source under the GNU GPLv3 license. You may
 use, modify, and redistribute it, provided derivative works remain open source
 under the same terms.
 
-→ Source:  https://github.com/serial-studio/serial-studio
-
-Like this project? Consider supporting development with Serial Studio Pro:
-→ https://serial-studio.com/buy
-
-Pro features:
-→ MQTT and 3D visualization
-→ Audio, CAN Bus, Modbus, USB, HID, and Process I/O drivers
-→ Output widgets, MDF4 export, and XMODEM/YMODEM/ZMODEM transfers
-→ Historian, Variables, and value transforms (JS + Lua)
-→ Multi-source projects and custom dashboard workspaces
-→ Commercial license (no GPL obligations)
+SerialAgent source: https://github.com/addiwang/SerialAgent

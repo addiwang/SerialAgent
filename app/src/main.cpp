@@ -17,6 +17,7 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ * Modified for SerialAgent on 2027-01-01.
  */
 
 #include <cstdio>
@@ -80,7 +81,7 @@ static void setupQtApplicationMetadata()
 static void configureApplicationStyle(QApplication& app)
 {
 #if !defined(Q_OS_MAC)
-  QIcon appIcon(QStringLiteral(":/logo/icon.svg"));
+  QIcon appIcon(QStringLiteral(":/logo/serialagent.svg"));
   if (!appIcon.isNull())
     app.setWindowIcon(appIcon);
 #endif

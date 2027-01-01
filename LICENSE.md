@@ -1,48 +1,43 @@
-# Serial Studio Licensing
+# SerialAgent Licensing
 
-Copyright © 2020–2026 Alex Spataru <alex@serial-studio.com>
+SerialAgent is a free and open-source derivative of the GPLv3 edition of Serial Studio,
+licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`).
+Full license text: [LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt).
 
-Serial Studio is dual-licensed. The license of every file in this repository is stated
-in its SPDX header, or in [REUSE.toml](REUSE.toml) for files without one. **The SPDX
-declaration is authoritative.** This document only routes you to the right instrument;
-it adds no terms of its own.
+Copyright notices from the upstream project are preserved:
+Copyright © 2020–2026 Alex Spataru (<alex@serial-studio.com>) and upstream contributors,
+with modifications Copyright © 2026–2027 SerialAgent contributors.
 
-## Dual-licensed files
+This document only routes you to the applicable license text; it adds no terms of its own.
 
-Files marked `GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial` are offered under
-either license, at your option:
+## Pure GPLv3 software (no Pro modules, no extra terms)
 
-- **GNU General Public License v3.0 or later** — full text in
-  [LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt). A build that contains
-  only these files (the default `BUILD_GPL3=ON` build) is GPLv3 software. You receive
-  every right the GPL grants — use for any purpose, including commercial use; private
-  and distributed modification; and redistribution in source or binary form — subject
-  only to the GPL's own conditions. No additional terms apply to GPL builds.
-- **The Serial Studio Commercial License** — full text in
-  [LICENSES/LicenseRef-SerialStudio-Commercial.txt](LICENSES/LicenseRef-SerialStudio-Commercial.txt).
-  This is the license under which builds that include Pro modules are made and used.
+SerialAgent builds with `GPL-3.0-or-later` and does **not** include, compile, or link any
+proprietary Pro modules. The `BUILD_COMMERCIAL` build option and the commercial license
+validation path have been removed from this project's CMake configuration; passing
+`-DBUILD_COMMERCIAL=ON` is rejected at configure time.
 
-## Proprietary files (Pro modules)
+For builds containing no Pro modules, `LICENSE.md` in the upstream project states that
+you receive every right the GPL grants — use for any purpose, including commercial use;
+private and distributed modification; and redistribution in source or binary form —
+subject only to the GPL's own conditions.
 
-Files marked `LicenseRef-SerialStudio-Commercial` **only** are proprietary. A file is a
-Pro module if and only if its SPDX expression is `LicenseRef-SerialStudio-Commercial`
-alone. Their source code is published for transparency, audit, and contribution; no GPL
-rights attach to it, and compiling, using, or distributing it requires a valid
-commercial license. The default build excludes every one of these files.
+## Source files in this repository
 
-## Official binaries
+- Every first-party source file that is part of the SerialAgent build carries an SPDX
+  expression granting `GPL-3.0-or-later` (or a GPL-compatible permissive license such as
+  MIT/BSD/Apache-2.0), or is covered by [REUSE.toml](REUSE.toml) under those licenses.
+- `scripts/license-boundary-check.py` verifies that every C/C++ file compiled into the
+  build grants a GPLv3 license and that no `LicenseRef-SerialStudio-Commercial`-only file
+  is compiled.
+- Any leftover files in git history or uncompiled directories bearing the SPDX identifier
+  `LicenseRef-SerialStudio-Commercial` **only** remain governed solely by that proprietary
+  license, are not relicensed as GPL, and are excluded from SerialAgent builds and packages.
 
-The precompiled binaries published on serial-studio.com and in GitHub releases contain
-Pro modules and are conveyed solely under the
-[Serial Studio End User License Agreement](EULA.md), which includes a 14-day trial per
-release. They are not GPL builds.
+## Trademarks and third-party components
 
-## Related documents
-
-- Trademarks (name, logo, branding): [TRADEMARKS.md](TRADEMARKS.md)
-- Contributions and the Contributor License Agreement: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Third-party components: [REUSE.toml](REUSE.toml) and [LICENSES/](LICENSES/)
-
-## Contact
-
-Licensing questions and commercial inquiries: alex@serial-studio.com
+- Branding and trademarks: Serial Studio name and logo belong to their owner and are not
+  granted by GPLv3. SerialAgent uses its own name and icon (`app/rcc/logo/serialagent.svg`,
+  `app/deploy/macOS/SerialAgent.icns`). See `TRADEMARKS.md` for the upstream trademark policy.
+- Third-party libraries and fonts keep their respective permissive/copyleft-compatible
+  licenses, listed in [LICENSES/](LICENSES/) and [REUSE.toml](REUSE.toml).

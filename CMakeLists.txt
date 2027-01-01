@@ -17,6 +17,8 @@
 # For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+#
+# Modified for SerialAgent on 2027-01-01
 
 cmake_minimum_required(VERSION 3.20)
 
@@ -38,6 +40,9 @@ cmake_minimum_required(VERSION 3.20)
 project(Serial-Studio LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
 
 find_package(
    Qt6 REQUIRED
@@ -53,8 +58,7 @@ find_package(
 # Available build options and their default values:
 #
 # Licensing:
-#   BUILD_GPL3=ON (default)        - Build GPLv3-only version
-#   BUILD_COMMERCIAL=OFF (default) - Enable Pro features (requires license)
+#   GPLv3-only edition (BUILD_GPL3=ON): commercial modules are removed and BUILD_COMMERCIAL is unsupported.
 #
 # Performance:
 #   PRODUCTION_OPTIMIZATION=OFF (default) - Set to ON to enable O3, LTO, vectorization
@@ -81,7 +85,6 @@ option(DEBUG_SANITIZER         "Enable sanitizers for debug builds"    OFF)
 option(PRODUCTION_OPTIMIZATION "Enable production optimization flags"  OFF)
 option(ENABLE_HARDENING        "Enable security hardening flags"       OFF)
 option(ENABLE_PGO              "Enable Profile-Guided Optimization"    OFF)
-option(BUILD_COMMERCIAL        "Enable commercial features"            OFF)
 option(ENABLE_GRPC             "Enable gRPC server support"            OFF)
 option(SS_USE_MIMALLOC         "Use the mimalloc allocator override"    ON)
 option(SS_ALLOC_STATS          "Allocation stats for the hotpath gate" OFF)
@@ -105,42 +108,7 @@ else()
    message(STATUS "WITH_WEBENGINE=OFF, MD viewers will use rich-text and reports will be HTML")
 endif()
 
-#---------------------------------------------------------------------------------------------------
-# Commercial build credentials
-#---------------------------------------------------------------------------------------------------
-#
-# Commercial builds require valid API keys and license credentials:
-#
-# ARCGIS_API_KEY:
-#   - API key for ArcGIS mapping features in Pro version
-#   - Can be set via environment variable or -D flag
-#   - Only required when BUILD_COMMERCIAL=ON
-#
-# SERIAL_STUDIO_LICENSE_KEY:
-#   - License key for Serial Studio Pro (from Polar, or Lemon Squeezy until it moves)
-#   - Required for commercial builds
-#   - Validated against Polar, then Lemon Squeezy, at configure time
-#
-# SERIAL_STUDIO_INSTANCE_ID:
-#   - Unique instance identifier for license activation
-#   - Required for commercial builds
-#   - Used with license key for validation
-#
-# These can be passed via:
-#   - Environment variables: export SERIAL_STUDIO_LICENSE_KEY="..."
-#   - CMake flags: -DSERIAL_STUDIO_LICENSE_KEY="..."
-#
-#---------------------------------------------------------------------------------------------------
 
-set(ARCGIS_API_KEY
-  $ENV{ARCGIS_API_KEY}
-  CACHE STRING "API Key for ArcGIS map")
-set(SERIAL_STUDIO_LICENSE_KEY
-  $ENV{SERIAL_STUDIO_LICENSE_KEY}
-  CACHE STRING "License key for commercial build")
-set(SERIAL_STUDIO_INSTANCE_ID
-  $ENV{SERIAL_STUDIO_INSTANCE_ID}
-  CACHE STRING "Instance ID for license validation")
 
 #---------------------------------------------------------------------------------------------------
 # Project metadata and branding
@@ -181,32 +149,22 @@ set(SERIAL_STUDIO_INSTANCE_ID
 
 set(PROJECT_ROOT_DIR ${CMAKE_CURRENT_LIST_DIR})
 
-if(BUILD_COMMERCIAL)
-   set(PROJECT_DISPNAME "Serial Studio Pro")
-   set(PROJECT_FILE_LICENSE "${PROJECT_ROOT_DIR}/LICENSES/LicenseRef-SerialStudio-Commercial.txt")
-   if (UNIX AND NOT APPLE)
-      set(PROJECT_EXECUTABLE "serial-studio-pro")
-   else()
-      set(PROJECT_EXECUTABLE "Serial-Studio-Pro")
-   endif()
+set(PROJECT_DISPNAME "SerialAgent")
+set(PROJECT_FILE_LICENSE "${PROJECT_ROOT_DIR}/LICENSES/GPL-3.0-or-later.txt")
+if (UNIX AND NOT APPLE)
+   set(PROJECT_EXECUTABLE "serialagent")
 else()
-   set(PROJECT_DISPNAME "Serial Studio GPLv3")
-   set(PROJECT_FILE_LICENSE "${PROJECT_ROOT_DIR}/LICENSES/GPL-3.0-or-later.txt")
-   if (UNIX AND NOT APPLE)
-      set(PROJECT_EXECUTABLE "serial-studio-gpl3")
-   else()
-      set(PROJECT_EXECUTABLE "Serial-Studio-GPL3")
-   endif()
+   set(PROJECT_EXECUTABLE "SerialAgent")
 endif()
 
 set(PROJECT_VENDOR              "Alex Spataru")
-set(PROJECT_CONTACT             "serial-studio.github.io")
+set(PROJECT_CONTACT             "github.com/addiwang/SerialAgent")
 set(PROJECT_DESCRIPTION_SUMMARY "Flexible data visualization software for embedded devices and projects")
 set(PROJECT_VERSION_MAJOR       "4")
 set(PROJECT_VERSION_MINOR       "2")
 set(PROJECT_VERSION_PATCH       "4")
 set(PROJECT_VERSION             "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
-set(PROJECT_APPCAST             "https://raw.githubusercontent.com/Serial-Studio/Serial-Studio/master/updates.json")
+set(PROJECT_APPCAST             "")
 set(PROJECT_DESCRIPTION_FILE    "${PROJECT_ROOT_DIR}/README.md")
 set(PROJECT_FILE_NAME           "${PROJECT_EXECUTABLE}-v${PROJECT_VERSION}")
 set(SS_BUILD_COMMIT "" CACHE STRING "Full commit hash of a CI build; empty for local builds")
@@ -250,132 +208,16 @@ add_definitions(-DPROJECT_DISPNAME="${PROJECT_DISPNAME}")
 add_definitions(-DPROJECT_DESCRIPTION_SUMMARY="${PROJECT_DESCRIPTION_SUMMARY}")
 
 #---------------------------------------------------------------------------------------------------
-# License enforcement and validation
-#---------------------------------------------------------------------------------------------------
-#
-# Enforces dual-licensing model and validates commercial licenses:
-#
-# GPL builds (BUILD_GPL3=ON):
-#   - Ensures BUILD_COMMERCIAL is OFF for license compliance
-#   - Prevents accidental inclusion of Pro features in GPL builds
-#   - No license validation required
-#
-# Commercial builds (BUILD_COMMERCIAL=ON):
-#   - Adds BUILD_COMMERCIAL preprocessor definition to enable Pro features
-#   - Requires valid SERIAL_STUDIO_LICENSE_KEY and SERIAL_STUDIO_INSTANCE_ID
-#   - Validates license against Polar, then Lemon Squeezy, at configure time
-#   - Build fails if license is invalid, expired, or not activated
-#
-# License validation process:
-#   1. Check for required credentials (license key + instance ID)
-#   2. Verify curl is available in PATH
-#   3. POST validation request to Polar; a granted key from our organization passes
-#   4. Otherwise POST to Lemon Squeezy and verify "valid":true
-#   5. Fail build if validation fails or returns invalid
-#
-# API endpoints: https://api.polar.sh/v1/customer-portal/license-keys/validate
-#                https://api.lemonsqueezy.com/v1/licenses/validate
-#
+# GPLv3-only license enforcement
 #---------------------------------------------------------------------------------------------------
 
-if(BUILD_GPL3)
-   if(BUILD_COMMERCIAL)
-      message(FATAL_ERROR
-         "You cannot enable commercial features (BUILD_COMMERCIAL=ON) when BUILD_GPL3=ON.\n"
-         "Set -DBUILD_GPL3=OFF to build with commercial modules.")
-   endif()
-
-   set(BUILD_COMMERCIAL OFF CACHE BOOL "Commercial features disabled due to GPLv3 build mode" FORCE)
-   message(STATUS "BUILD_GPL3=ON, enforcing BUILD_COMMERCIAL=OFF for license compliance")
+if(DEFINED BUILD_COMMERCIAL AND BUILD_COMMERCIAL)
+   message(FATAL_ERROR
+      "SerialAgent is GPLv3-only: BUILD_COMMERCIAL is not supported and Pro modules cannot be enabled.")
 endif()
-
-if(BUILD_COMMERCIAL)
-    add_compile_definitions(BUILD_COMMERCIAL)
-    add_definitions(-DARCGIS_API_KEY="${ARCGIS_API_KEY}")
-    message(STATUS "BUILD_COMMERCIAL=ON, validating license")
-
-    if(NOT SERIAL_STUDIO_LICENSE_KEY OR NOT SERIAL_STUDIO_INSTANCE_ID)
-        message(FATAL_ERROR
-            "Missing SERIAL_STUDIO_LICENSE_KEY or SERIAL_STUDIO_INSTANCE_ID.\n"
-            "Pass them via -D flags or set them as environment variables.")
-    endif()
-
-    find_program(CURL_EXECUTABLE curl)
-    if(NOT CURL_EXECUTABLE)
-        message(FATAL_ERROR "curl not found in PATH, required to validate license.")
-    endif()
-
-    set(POLAR_ORGANIZATION_ID "87bbbd8e-30c7-4367-ad23-22a16d3266ae")
-    set(POLAR_PAYLOAD_FILE "${CMAKE_BINARY_DIR}/polar-validate-payload.json")
-    file(WRITE "${POLAR_PAYLOAD_FILE}"
-        "{\"key\": \"${SERIAL_STUDIO_LICENSE_KEY}\", \"organization_id\": \"${POLAR_ORGANIZATION_ID}\", \"activation_id\": \"${SERIAL_STUDIO_INSTANCE_ID}\"}")
-
-    execute_process(
-        COMMAND ${CURL_EXECUTABLE} -s -m 30 -X POST
-        https://api.polar.sh/v1/customer-portal/license-keys/validate
-        -H "Content-Type: application/json"
-        -H "Polar-Version: 2026-10"
-        --data "@${POLAR_PAYLOAD_FILE}"
-        OUTPUT_VARIABLE POLAR_RESPONSE
-        ERROR_QUIET
-    )
-
-    file(REMOVE "${POLAR_PAYLOAD_FILE}")
-
-    string(FIND "${POLAR_RESPONSE}" "\"status\":\"granted\"" POLAR_GRANTED_POS)
-    string(FIND "${POLAR_RESPONSE}" "\"organization_id\":\"${POLAR_ORGANIZATION_ID}\"" POLAR_ORG_POS)
-    string(FIND "${POLAR_RESPONSE}" "no longer active" POLAR_REVOKED_POS)
-    string(FIND "${POLAR_RESPONSE}" "has expired" POLAR_EXPIRED_POS)
-
-    if(NOT POLAR_REVOKED_POS EQUAL -1 OR NOT POLAR_EXPIRED_POS EQUAL -1)
-        message(FATAL_ERROR "Commercial build denied: Polar reports the license as revoked or expired.")
-    endif()
-
-    if(NOT POLAR_GRANTED_POS EQUAL -1 AND NOT POLAR_ORG_POS EQUAL -1)
-        message(STATUS "License validated with Polar")
-    else()
-        set(LS_PAYLOAD_FILE "${CMAKE_BINARY_DIR}/ls-validate-payload.json")
-        file(WRITE "${LS_PAYLOAD_FILE}"
-            "{\"license_key\": \"${SERIAL_STUDIO_LICENSE_KEY}\", \"instance_id\": \"${SERIAL_STUDIO_INSTANCE_ID}\"}")
-
-        execute_process(
-            COMMAND ${CURL_EXECUTABLE} -s -X POST https://api.lemonsqueezy.com/v1/licenses/validate
-            -H "Accept: application/vnd.api+json"
-            -H "Content-Type: application/vnd.api+json"
-            --data "@${LS_PAYLOAD_FILE}"
-            OUTPUT_VARIABLE LS_RESPONSE
-            ERROR_VARIABLE LS_ERROR
-            RESULT_VARIABLE LS_RESULT
-        )
-
-        file(REMOVE "${LS_PAYLOAD_FILE}")
-
-        if(NOT LS_RESULT EQUAL 0)
-            message(FATAL_ERROR "License validation failed: ${LS_ERROR}")
-        endif()
-
-        string(FIND "${LS_RESPONSE}" "\"valid\":true" VALID_POS)
-        if(VALID_POS EQUAL -1)
-            string(REPLACE "${SERIAL_STUDIO_LICENSE_KEY}" "<redacted>" LS_RESPONSE "${LS_RESPONSE}")
-            message(FATAL_ERROR
-                "Commercial build denied: License not valid or not active.\n"
-                "Response: ${LS_RESPONSE}")
-        endif()
-
-        message(STATUS "License validated with Lemon Squeezy")
-    endif()
-
-    if(NOT DEFINED COMMERCIAL_BUILD_SALT)
-        string(RANDOM LENGTH 18 ALPHABET "123456789" _SALT_FIRST)
-        string(SUBSTRING "${_SALT_FIRST}" 0 1 _SALT_FIRST)
-        string(RANDOM LENGTH 17 ALPHABET "0123456789" _SALT_REST)
-        set(COMMERCIAL_BUILD_SALT "${_SALT_FIRST}${_SALT_REST}" CACHE INTERNAL "")
-    endif()
-    add_compile_definitions(COMMERCIAL_BUILD_SALT=${COMMERCIAL_BUILD_SALT}ULL)
-
-    message(STATUS "License validation succeeded, building with commercial features")
-    include(${CMAKE_SOURCE_DIR}/cmake/GenLicenseGuards.cmake)
-endif()
+unset(BUILD_COMMERCIAL CACHE)
+unset(BUILD_COMMERCIAL)
+message(STATUS "SerialAgent GPLv3-only build (commercial modules disabled)")
 
 #---------------------------------------------------------------------------------------------------
 # System architecture detection
