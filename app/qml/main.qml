@@ -602,6 +602,10 @@ Item {
   //
   // Help center: accessible to operators, may pre-select a page id
   //
+  function mainWindowShowDashboard() {
+    mainWindow.showDashboardNow()
+  }
+
   function showHelpCenter(pageId) {
     if (pageId)
       Cpp_HelpCenter.showPage(pageId)

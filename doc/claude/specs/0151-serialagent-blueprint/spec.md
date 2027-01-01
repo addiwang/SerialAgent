@@ -40,6 +40,10 @@ author: addiwang / Kimi
 
 > **Gear 的产品类比（维护者定义）**：**Gear 就是 RightGate 网关上的“小程序”**。SerialAgent 在生态中相当于“小程序开发者工具 + 模拟器 + 运行宿主 + 应用商店客户端”四合一：用户在电脑上写（或让 AI 写）一个协议小程序（Gear），用真实串口或抓包在桌面模拟器里跑通看效果，既能直接在本机运行连接硬件，也能安装到 RightGate 网关的小程序容器里长期运行，或通过 Gear 市场分发给其他用户。
 
+> **为什么基于 GPLv3 的 Serial Studio 开发并沿用其项目格式（维护者决策 2027-01-01）**：原 `ProjectModel` 项目 JSON 格式把连接、解析与控件模型结合得成熟合理，没有必要推倒重造一套私有格式；我们明确选择留在上游 **GPLv3 衍生作品**体系内开发（软件永久 GPLv3 开源），商业模式建立在 RightGate 网关硬件与数字孪生服务上。补充法律事实校准：使软件承担 GPLv3 义务的根本原因是复用了 GPLv3 源码（构成衍生作品），而非仅使用相同的 JSON 文件格式；沿用兼容项目格式带来的额外价值是**现有项目、导入导出和 API 生态可以直接继承**。
+
+> **两层用户资产模型 + 方案 C 采集工作台（维护者已批准）**：用户不再以“新建项目”为起点。前台两个概念是 **设备档案（Device Profile：单设备的物理接口参数 + 协议/Gear 引用 + 点位表）** 和 **采集会话（Acquisition Session：1 台或多台设备档案在当前工作台上的实时采集现场）**；底层由它们自动映射生成兼容的 `ProjectModel` JSON。主界面采用**方案 C**：左侧“接入助手栏”（含内嵌分步卡片向导的 AI 对话页签、纯参数表单向导页签、设备档案页签），右侧“采集工作台”（顶部采集控制条 + 下方 `数值表 / 实时曲线 / 原始报文(Console)` 三个页签，Console 收进“原始报文”页签保留）；**取消收到首帧数据就强制跳转到独立 Dashboard 页的行为**，原大屏仪表盘与项目编辑器保留为显式按钮入口（专家/看板模式）。
+
 ### 与上游 Serial Studio 的关系与命名
 
 - 代码基于上游 **GPLv3** 部分继续开发（fork 仓库：`addiwang/SerialAgent`）。
@@ -74,7 +78,7 @@ author: addiwang / Kimi
    - 已有 GPLv3 基础：RS-232 / RS-485 串口（UART）、TCP/UDP/WebSocket、BLE。
    - **第一批协议顺序（维护者指定）**：**RS-232 → RS-485（半双工方向控制/终端电阻参数）→ Modbus（RTU over 232/485 + Modbus TCP）→ Siemens S7comm（S7-200 SMART/300/1200/1500 常用读写）→ 三菱 PLC（优先 MC/SLMP 协议 3E/4E 帧，以太网与串口；FX 编程口串口协议视具体型号补入）**。
    - 第二批及后续协议（对标 Pro 其余广度 + BACnet）：CAN Bus（含 DBC 与 USB-CAN 接口）、OPC UA 客户端、BACnet（IP 与 MS/TP），以及 MQTT 等。具体排期结合 RightGate 网关硬件接口需求微调。
-   - 实现语言允许并鼓励使用 **Rust 或 Wasm 插件**（见 R13、R14），严禁调用上游商业许可源码。
+   - 实现语言允许并鼓励使用 **Rust 或 Wasm 插件**（见 R13、R14），严禁调用上游商业许可源码。 **扩展协议统一使用 Rust 编写（维护者 2027-01-01 铁律）**：所有新增协议栈以 Rust clean-room 原创代码实现于 `rust/` workspace（经薄 C ABI 与 C++ 桥接），严禁复制上游 C++ 商业源码表达；所有 Cargo 依赖经许可证白名单审计（crates.io 已确认可访问）。
 8. **R8 双向 MCP**：
    - MCP Server：外部 AI 客户端（Claude Code、DSH、自研脚本）可通过 MCP 发现连接方式、扫描串口/总线、读写数据点、生成/加载项目配置、读取实时帧与控制台内容。现有 TCP 7777 JSON-RPC MCP 保留并增强，补充外部桌面 Agent 常用的 stdio 或 Streamable HTTP 接入桥。
    - MCP Client：SerialAgent 内置助手可把外部 MCP 服务器（如数字孪生平台、数据库、RightGate 管理工具）注册为工具来源。
@@ -98,6 +102,8 @@ author: addiwang / Kimi
     - **沙箱约束**：加载前校验 Wasm 内存上限（沿用 48 页校验）、sha256 与导出函数白名单；单次执行设置超时看门狗与独立 worker 线程，防止死循环卡死 UI。
 15. **R15 商业与受限许可证强制披露（维护者红线）**：任何包含 `LicenseRef-SerialStudio-Commercial`、SSPL、BUSL（未到期转换期）、Commons Clause、纯付费商业许可或其他非 OSI 批准许可证的代码、C/C++ 库、Rust crate、npm 包，**必须先显式向维护者报告并取得确认，否则禁止引入**。CI 用 C++ SPDX 扫描 + `cargo deny check licenses` 自动拦截；例外获批项须在 spec 和第三方声明中点名记录。
 
+16. **R16 方案 C 采集工作台与无 AI 可用向导（维护者批准）**：非运行时模式主界面默认显示方案 C 采集工作台：左栏提供「AI 助手（内嵌分步卡片向导）」「参数表单（确定性分步向导）」「设备档案」三个页签；右栏为采集控制条（连接/采集状态、开始/暂停、记录 CSV、保存设备档案、打开大屏看板）及 `数值表 / 实时曲线 / 原始报文(Console)` 三个页签。收到首帧数据不再强制把主页面换成独立 Dashboard。**未配置 DeepSeek API Key 时**，「参数表单」与向导卡片的扫描、参数配置、试采、点位编辑、开始采集全流程依然可完整使用；AI Chat 只是同一向导状态机上的自然语言驱动入口。两层资产（DeviceProfile JSON + 采集会话映射 `ProjectModel`）保证保存后可导出兼容项目文件并打开旧 `.ssproj`/JSON 项目。
+
 ## 6. 验收标准（Acceptance Criteria）
 
 - [ ] **AC1（对应 R1）**：干净构建默认开启 `BUILD_GPL3=ON` 且不存在 `BUILD_COMMERCIAL` 选项；`grep` 构建目标源文件列表无 `LicenseRef-SerialStudio-Commercial` 文件；应用标题、可执行文件/bundle 名为 SerialAgent。
@@ -110,6 +116,7 @@ author: addiwang / Kimi
 - [ ] **AC8（对应 R10、R12）**：导入上游示例项目文件正常显示；AI 尝试写寄存器/发 PLC 写请求未获确认时，设备侧收不到写入帧，审计日志记录一条被拒绝/待确认记录。
 - [ ] **AC9（对应 R13、R14）**：①至少一个用 AssemblyScript（`asc`，`--runtime stub`）编译和一个用 Rust（`no_std`）编译的 **ABI v2 Gear** 在 SerialAgent 桌面 WasmEdge 沙箱中加载运行，均能正确处理 `extern.epoch_millis` 与 `env.abort` 导入，通过 `reserve_input` → `process` → `ProcRef` 输出正确点位 JSON，并能按 `timer_interval()` 周期触发 `poll_output` 取回轮询字节；②故意超过 48 页（3MB）内存上限或包含死循环的测试 Gear 被拒绝加载或被超时看门狗终止，UI 不卡死；③从模拟市场 manifests 接口拉取 Gear 列表并按 `sha256` 下载安装成功，本地保留两个不同 `versionCode` 并可切换回滚；④开启串口数据源将真实/虚拟串口数据喂给已装 Gear，在协议图示中显示原始帧与解析点位对应关系。
 - [ ] **AC10（对应 R15）**：在测试分支故意向 Cargo 添加一个 SSPL/BUSL 或许可证不在白名单的 crate，`cargo deny check licenses` 在 CI 中报错失败；C++ SPDX 扫描脚本对 `LicenseRef-SerialStudio-Commercial` 命中构建清单时报错退出。
+- [ ] **AC11（对应 R16）**：启动非运行时主界面即见方案 C 双栏工作台；无 AI Key 状态下可通过「参数表单」完成串口选择、Modbus RTU/TCP 只读试采并开启采集，右侧数值表实时刷新、曲线有数据点、切到「原始报文」可见 Console 报文流；点击「打开大屏看板」能打开原 Dashboard；保存 DeviceProfile 并导出兼容项目文件可重新加载。
 
 ## 7. 约束与不变量（Constraints & Invariants）
 
@@ -342,7 +349,7 @@ flowchart TB
   - `LlmClient`：基于 `QNetworkAccessManager` 的 OpenAI 兼容 `/chat/completions` 客户端，支持 `baseUrl`、API Key（存系统钥匙串 `QKeychain` 或沿用 GPL 可复用的安全存储方案）、model 名、`stream=true` SSE 解析、`tools` / `tool_calls` 增量拼接。默认预置 DeepSeek（`https://api.deepseek.com`），用户可一键改填 Moonshot、通义、Ollama 等兼容端点。
   - `AgentToolBridge`：把现有 GPLv3 `API::CommandRegistry` 中的命令注册为 LLM tools，并新增面向向导的高层工具（`scan_serial_ports`、`probe_modbus_devices`、`draft_device_profile`、`validate_parser_on_sample`、`apply_profile_to_project`、`read_live_values`），避免让模型直接拼底层几百条 TCP API 命令。
   - `ConfirmationGate`：所有写入类工具与连接配置变更按 `CommandSafety` 分级（只读自动执行；写设备/断连/覆盖配置弹确认卡），结果回灌给模型继续推理。
-- `DeviceProfile`（设备档案）：一份独立 JSON Schema，描述“某类设备的识别特征 + 物理接口建议 + 协议参数 + 点位定义 + 推荐控件布局”。它既可以导出为现有 `ProjectModel` JSON，也可以作为模板库复用——**用户管理的是“设备/产线档案”，而不是手搓项目文件**。
+- **两层资产与向导状态机**：`DeviceProfile`（设备档案，独立 JSON 文件）描述单台设备的物理接口（UART/485 参数或 TCP）+ 协议参数（协议类型，预留 `gear_id`/`protocolRef` 字段供 M3 Gear 接入）+ 点位定义（地址、类型、缩放、单位）+ 默认显示偏好；`AcquisitionSession`（采集会话）绑定 1..N 个设备档案并持有实时轮询状态与点位模型，可映射导出为兼容的 `ProjectModel` JSON（保留打开旧项目文件能力）。**确定性 `WizardController`（纯 C++ 状态机）** 负责阶段推进（选接口 → 参数/扫描 → 选协议 → 试采 → 确认采集），界面「参数表单」与「AI Chat 工具调用」都调用同一个 `WizardController`，保证无 Key 可用、AI 操作可审计且不会绕过确认直接乱写配置。
 
 ### 9.6 MCP 与 DeepSeek Harness 设计
 
@@ -372,10 +379,11 @@ flowchart TB
 |------|------|-----------|
 | **M0 品牌与许可证基线** | 改名为 SerialAgent（CMake target、bundle、标题、图标占位）；移除/隔离 `BUILD_COMMERCIAL` 与 Licensing/Trial UI；清理 QML 中对商业组件的残留引用；建立 CI 许可证扫描脚本（禁止 `LicenseRef-SerialStudio-Commercial` 进入构建清单） | 干净构建出 `SerialAgent.app` 并运行；仓库许可证扫描测试通过 |
 | **M1 信息架构、Console 收敛与流程示意** | 按你确认的文字清单把冗余说明移入 About（Console 面板保留）；落地欢迎页/向导首页的软件工作流程示意（9.2 图）与四大入口；改分支名/整理基线分支 | AC2、AC3 的流程示意部分 |
-| **M2 自有 AI 内核 + DeepSeek + MCP 底座** | 新建 `core/Agent/`（DeepSeek/OpenAI 兼容流式 + tool calling）与 `app/qml/Agent/` 面板；接入现有 CommandRegistry；实现 ConfirmationGate 与审计日志；开放 MCP 设备/遥测工具与 stdio/HTTP 桥 | AC4 中的对话与工具调用部分、AC6 |
-| **M3 第一批协议：232 → 485 → Modbus + Gear 桌面运行时落地**（Rust 栈起步） | RS-485 收发控制补全；用 Rust `tokio-modbus` + 新写 GPLv3 适配实现 Modbus RTU/TCP；**搭建与网关同版本的 WasmEdge Gear 宿主（自写 C++ 封装 WasmEdge C API 或复用你们自有 Rust host crate）**：优先跑通已实测的 **ABI v2**（含 v1 多值导出识别兜底），本地 `.wasm` 导入、多版本缓存与回放试采、原始帧→点位协议图示；把你们自有 Gear 样例（不含客户现场隐私数据）作为集成测试夹具 | AC3、AC5 的 RS-232/485/Modbus 部分、AC9 的沙箱与兼容加载部分 |
-| **M4 第一批协议续：S7 → 三菱**（+ Gear 市场与 AI 开发闭环） | Rust clean-room S7comm 客户端与三菱 MC/SLMP（3E/4E）客户端；接入 DeviceProfile 模板；**Gear 市场客户端**对接 `/api/ota/manifests`（浏览、sha256 下载、版本回滚）；内置 Gear AssemblyScript 模板与本地 `asc` 编译，AI 根据抓包/协议文档生成 Gear 源码并自动编译试采；按需打通一键下发 RightGate 网关 OTA | AC5 的 S7/三菱模拟器部分、AC9 完整通过 |
-| **M5 第二批协议 + AI 深化 + 生态对接** | 按 RightGate 出货优先级插入 CAN、OPC UA、BACnet；完成 `integrations/dsh-serialagent` 原生插件与 DSH MCP 配置指南（DSH Agent 也能调用 SerialAgent 的 Gear 调试工具）；RightGate 接入协议文档与数字孪生数据出口 | AC5 后续批次、AC7、RightGate 或模拟网关数据进入看板 |
+| **M2 方案 C 采集工作台 + 两层模型 + 无 AI 可用向导 + DeepSeek 接入壳**（维护者批准调整） | 重构非运行时主界面为方案 C（左侧 AI/参数表单/设备档案三页签，右侧控制条 + 数值表/实时曲线/原始报文(Console) 三页签，取消首帧强制跳 Dashboard，Console 面板嵌入“原始报文”页签）；`DeviceProfile` 两层模型与导出兼容 `ProjectModel` JSON；确定性 `WizardController`（串口枚举、232→485 参数、扫描、Modbus RTU/TCP 只读试采与周期采集）；自研 GPLv3 `LlmClient`（DeepSeek OpenAI 兼容 SSE + tool calling）+ 向导工具桥与确认门、Key 安全存储；无 Key 完整降级纯向导 | 新 AC11、AC4 中的对话与工具调用部分；Python 虚拟串口 Modbus RTU 模拟器与 Modbus TCP 模拟器端到端测试 |
+| **M3 Modbus 工业强化 + Gear WasmEdge 运行时落地**（Rust 栈） | Modbus 轮询组、寄存器表导入、RS-485 半双工时序完善；**搭建与网关同版本的 WasmEdge Gear 宿主**：跑通 ABI v2（含 v1 多值识别），本地 `.wasm` 导入、多版本缓存与回放试采；把 Gear 解析结果以 `DeviceProfile.protocol = gear` 接入同一采集工作台与协议图示；把 Corrosion/Rust-C ABI 桥进一步复用 | AC5 的 Modbus 完整部分、AC9 的沙箱与兼容加载部分 |
+| **M4 S7 → 三菱（MC 3E 优先）+ Gear 市场与 AI 生成 Gear 闭环** | 按第一批顺序用 Rust 实现 S7comm 与三菱 MC/SLMP（3E）并接入同一工作台与 `WizardController`（用户可继续沿 232→485→Modbus→S7→三菱 向导顺序扩展）；**Gear 市场客户端**（浏览、sha256 下载、多版本回滚）；AI 根据抓包/协议文档生成 Gear 源码、编译试采修错并保存为设备档案 | AC5 的 S7/三菱模拟器部分、AC9 完整通过 |
+| **M5 后续协议批次 + DSH 深化 + RightGate / 数字孪生对接** | 按 RightGate 出货优先级接入 CAN、OPC UA、BACnet；开放 MCP 向导/设备工具与 DSH 原生插件（`integrations/dsh-serialagent`）使外部 Agent 驱动工作台；按需打通 RightGate OTA 下发与数字孪生 WebSocket/MQTT 数据出口 | AC5 后续批次、AC6/AC7、RightGate 或模拟网关数据进入看板 |
+| **本地大模型推理后端插件（独立可选里程碑，排在 M3 或 M4 之后执行）**（维护者 2027-01-01 同意纳入） | AI 设置支持「云端 API（Key）」与「本地模型」双模式；本地模式复用 `LlmClient` OpenAI 兼容接口外接 Ollama / `llama-server`（**不在主进程内链接推理引擎**，不把模型权重打进安装包）；支持本地模型探测、下载进度与 sha256 校验、可选独立子进程托管；8B Q4 推荐在 32GB 内存机器运行，定位内网离线/隐私轻助手，所有写操作仍走确认门，参数表单始终兜底（子 spec：`0156-local-llm-backend`） | `0156-local-llm-backend` 的 AC1–AC5（本地 mock OpenAI 服务 + 真实本地推理冒烟 + 确认门兜底 + 权重不分发合规检查） |
 
 ### 9.9 预计影响文件（仅说明未来范围，本轮不修改）
 

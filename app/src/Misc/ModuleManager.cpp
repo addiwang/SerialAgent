@@ -63,6 +63,8 @@
 #include "Benchmark/BenchmarkRunner.h"
 #include "Console/Export.h"
 #include "Console/Handler.h"
+#include "Acquisition/WizardController.h"
+#include "Agent/AgentController.h"
 #include "Core/AppInfo.h"
 #include "Core/Bus/MessageBus.h"
 #include "Core/Bus/Messages.h"
@@ -1371,6 +1373,10 @@ void Misc::ModuleManager::registerCoreContextProperties(QQmlContext* ctx)
   registry.add("Cpp_Misc_WorkspaceManager", &Misc::WorkspaceManager::instance());
   registry.add("Cpp_Examples", &Misc::Examples::instance());
   registry.add("Cpp_HelpCenter", &Misc::HelpCenter::instance());
+  registry.add("Cpp_Acquisition", &Sa::WizardController::instance());
+  registry.add("Cpp_Agent", &Sa::AgentController::instance());
+  connect(&Sa::WizardController::instance(), &Sa::WizardController::rawTrafficLogged,
+          &Console::Handler::instance(), &Console::Handler::displayDebugData, Qt::QueuedConnection);
   registry.add("Cpp_ExtensionManager", &Misc::ExtensionManager::instance());
   registry.add("Cpp_Misc_IconEngine", &Misc::IconEngine::instance());
   SS_ASSERT_LOG(m_iconPacks != nullptr);

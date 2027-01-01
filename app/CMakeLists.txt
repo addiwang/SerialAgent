@@ -359,6 +359,11 @@ set(QML_SOURCES
   qml/MainWindow/Panes/SetupPanes/Drivers/UART.qml
   qml/MainWindow/Panes/SetupPanes/Hardware.qml
   qml/MainWindow/Panes/Console.qml
+  qml/MainWindow/Panes/AcquisitionWorkbench.qml
+  qml/MainWindow/Acquisition/AIChatTab.qml
+  qml/MainWindow/Acquisition/WizardFormTab.qml
+  qml/MainWindow/Acquisition/ProfilesTab.qml
+  qml/MainWindow/Acquisition/CurveCanvas.qml
   qml/MainWindow/Panes/Dashboard.qml
   qml/MainWindow/Panes/Setup.qml
   qml/MainWindow/Panes/Toolbar.qml
@@ -1453,6 +1458,78 @@ endif()
 #   - Creates a self-contained deployment package
 #
 #---------------------------------------------------------------------------------------------------
+
+
+# SerialAgent M2: pure-Rust protocol engine (zero external crates) + acquisition workbench
+find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" REQUIRED)
+set(SA_RUST_DIR "${CMAKE_SOURCE_DIR}/rust")
+set(SA_RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/rust-target")
+set(SA_RUST_LIB "${SA_RUST_TARGET_DIR}/release/libsa_protocols.dylib")
+
+add_custom_command(
+  OUTPUT ${SA_RUST_LIB}
+  COMMAND ${CMAKE_COMMAND} -E env PATH="$ENV{HOME}/.cargo/bin:$ENV{PATH}" CARGO_NET_OFFLINE=true
+          ${CARGO_EXECUTABLE} build --release --offline --manifest-path ${SA_RUST_DIR}/Cargo.toml --target-dir ${SA_RUST_TARGET_DIR}
+  DEPENDS ${SA_RUST_DIR}/Cargo.toml ${SA_RUST_DIR}/src/lib.rs ${SA_RUST_DIR}/src/modbus.rs
+  COMMENT "Building SerialAgent Rust protocol engine (sa-protocols)"
+  VERBATIM
+)
+add_custom_target(sa_protocols_rust DEPENDS ${SA_RUST_LIB})
+add_dependencies(${PROJECT_EXECUTABLE} sa_protocols_rust)
+
+set(SA_CORE_SOURCES
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/DeviceProfile.cpp
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/DeviceProfile.h
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/ModbusFfi.h
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/ModbusSession.cpp
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/ModbusSession.h
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/WizardController.cpp
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/WizardController.h
+  ${CMAKE_SOURCE_DIR}/core/Agent/SseParser.cpp
+  ${CMAKE_SOURCE_DIR}/core/Agent/SseParser.h
+  ${CMAKE_SOURCE_DIR}/core/Agent/KeyStore.cpp
+  ${CMAKE_SOURCE_DIR}/core/Agent/KeyStore.h
+  ${CMAKE_SOURCE_DIR}/core/Agent/LlmClient.cpp
+  ${CMAKE_SOURCE_DIR}/core/Agent/LlmClient.h
+  ${CMAKE_SOURCE_DIR}/core/Agent/AgentController.cpp
+  ${CMAKE_SOURCE_DIR}/core/Agent/AgentController.h
+)
+
+target_sources(${PROJECT_EXECUTABLE} PRIVATE ${SA_CORE_SOURCES})
+target_include_directories(${PROJECT_EXECUTABLE} PRIVATE
+  ${CMAKE_SOURCE_DIR}/core
+  ${CMAKE_SOURCE_DIR}/core/Acquisition
+  ${CMAKE_SOURCE_DIR}/core/Agent
+)
+target_link_libraries(${PROJECT_EXECUTABLE} PRIVATE ${SA_RUST_LIB} SerialStudio::Core)
+target_link_options(${PROJECT_EXECUTABLE} PRIVATE "LINKER:-rpath,@executable_path")
+add_custom_command(TARGET ${PROJECT_EXECUTABLE} POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_LIB}" "$<TARGET_FILE_DIR:${PROJECT_EXECUTABLE}>/libsa_protocols.dylib"
+)
+if(APPLE)
+  target_link_libraries(${PROJECT_EXECUTABLE} PRIVATE "-framework Security" "-framework CoreFoundation" "-framework IOKit")
+endif()
+
+# Standalone M2 test binary (built explicitly with --target sa_m2_tests)
+add_executable(sa_m2_tests EXCLUDE_FROM_ALL
+  ${CMAKE_SOURCE_DIR}/tests/integration/sa_m2_tests.cpp
+  ${SA_CORE_SOURCES}
+)
+set_target_properties(sa_m2_tests PROPERTIES AUTOMOC ON)
+target_include_directories(sa_m2_tests PRIVATE
+  ${CMAKE_SOURCE_DIR}/core
+  ${CMAKE_SOURCE_DIR}/core/Acquisition
+  ${CMAKE_SOURCE_DIR}/core/Agent
+)
+target_link_libraries(sa_m2_tests PRIVATE Qt6::Core Qt6::Network Qt6::SerialPort SerialStudio::Core ${SA_RUST_LIB})
+target_link_options(sa_m2_tests PRIVATE "LINKER:-rpath,@executable_path")
+add_custom_command(TARGET sa_m2_tests POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_LIB}" "$<TARGET_FILE_DIR:sa_m2_tests>/libsa_protocols.dylib"
+)
+add_dependencies(sa_m2_tests sa_protocols_rust)
+if(APPLE)
+  target_link_libraries(sa_m2_tests PRIVATE "-framework Security" "-framework CoreFoundation" "-framework IOKit")
+endif()
 
 qt_finalize_executable(${PROJECT_EXECUTABLE})
 

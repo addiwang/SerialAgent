@@ -233,7 +233,7 @@ Widgets.SmartWindow {
   //
   // Toolbar functions aliases
   //
-  function showConsole() { stack.pop() }
+  function showConsole() { if (stack.depth > 1) stack.pop() }
 
   function showDashboardNow() {
     dashboardLoader.active = true
@@ -372,25 +372,29 @@ Widgets.SmartWindow {
   }
 
   //
-  // Hide console & device manager on first valid frame
+  // Runtime & CSV replay keep the original auto-dashboard behavior; live device frames in
+  // SerialAgent stay on the acquisition workbench (dashboard opens via explicit button).
   //
   Connections {
     target: Cpp_UI_Dashboard
 
     function onUpdated()  {
-      if (root.firstValidFrame)
+      if (app.runtimeMode) {
+        if (Cpp_UI_Dashboard.available) {
+          root.firstValidFrame = true
+          root.showDashboardNow()
+        }
         return
+      }
 
-      if (Cpp_UI_Dashboard.available) {
+      if (Cpp_CSV_Player.isOpen && Cpp_UI_Dashboard.available) {
+        if (!root.firstValidFrame)
+          root.showDashboardNow()
         root.firstValidFrame = true
-        root.showDashboardNow()
+        return
       }
 
-      else if (!app.runtimeMode) {
-        root.showConsole()
-        root.toolbarVisible = true
-        root.firstValidFrame = false
-      }
+      root.firstValidFrame = Cpp_UI_Dashboard.available
     }
   }
 
@@ -620,76 +624,7 @@ Widgets.SmartWindow {
             width: parent ? parent.width : 0
             height: parent ? parent.height : 0
 
-            sourceComponent: RowLayout {
-              id: consoleSetupPage
-
-              spacing: 0
-
-              readonly property int contentMinWidth: terminal.implicitWidth + 1 + setup.displayedWidth
-              readonly property int contentMinHeight: Math.max(terminal.implicitHeight, setup.implicitHeight)
-
-              Panes.Console {
-                id: terminal
-
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumWidth: terminal.implicitWidth
-              }
-
-              Rectangle {
-                z: 2
-                implicitWidth: 1
-                Layout.fillHeight: true
-                color: Cpp_ThemeManager.colors["setup_border"]
-
-                Rectangle {
-                  width: 1
-                  height: 32
-                  anchors.top: parent.top
-                  anchors.left: parent.left
-                  color: Cpp_ThemeManager.colors["pane_caption_border"]
-                }
-
-                MouseArea {
-                  width: 16
-                  height: parent.height
-                  anchors.leftMargin: -4
-                  anchors.left: parent.left
-                  cursorShape: Qt.SplitHCursor
-
-                  property int dragStartX: 0
-                  property int dragStartWidth: 0
-
-                  onPressed: (mouse) => {
-                               dragStartX = mouse.x
-                               dragStartWidth = setup.width
-                             }
-
-                  onPositionChanged: (mouse) => {
-                                       if (!pressed)
-                                       return
-
-                                       const delta = dragStartX - mouse.x
-                                       const maxW = consoleSetupPage.width
-                                                    - terminal.Layout.minimumWidth - 1
-                                       const newW = Math.max(setup.kMinPaneWidth,
-                                                             Math.min(dragStartWidth + delta, maxW))
-                                       setup.userPaneWidth = newW
-                                     }
-                }
-              }
-
-              Panes.Setup {
-                id: setup
-
-                readonly property int kMaxPaneWidth: 720
-
-                Layout.fillHeight: true
-                Layout.minimumWidth: setup.kMinPaneWidth
-                Layout.maximumWidth: setup.kMaxPaneWidth
-                Layout.preferredWidth: setup.displayedWidth
-              }
-            }
+            source: "Panes/AcquisitionWorkbench.qml"
           },
 
           Loader {
@@ -706,6 +641,19 @@ Widgets.SmartWindow {
           }
         ]
       }
+    }
+
+    //
+    // Explicit return from pushed dashboard to the acquisition workbench (non-runtime).
+    //
+    Widgets.PushButton {
+      z: 90
+      anchors.left: parent.left
+      anchors.bottom: parent.bottom
+      anchors.margins: 12
+      visible: stack.depth > 1 && !app.runtimeMode
+      text: qsTr("← 返回采集工作台")
+      onClicked: root.showConsole()
     }
 
     //

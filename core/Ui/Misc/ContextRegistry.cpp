@@ -40,6 +40,8 @@
 {
   QStringList names = {
     QStringLiteral("Cpp_AppState"),
+    QStringLiteral("Cpp_Acquisition"),
+    QStringLiteral("Cpp_Agent"),
     QStringLiteral("Cpp_Updater"),
     QStringLiteral("Cpp_IO_Serial"),
     QStringLiteral("Cpp_CSV_Export"),
