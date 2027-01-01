@@ -1,0 +1,11 @@
+[package]
+name = "sa-gear"
+version = "0.1.0"
+edition = "2021"
+description = "WasmEdge 0.14.1 Gear ABI v2 sandbox host for Serial Agent (GPL-3.0-or-later)"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "sa_gear"
+crate-type = ["cdylib", "rlib"]
+

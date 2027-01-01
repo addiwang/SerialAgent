@@ -30,7 +30,7 @@ author: addiwang / Kimi
 
 - **不把推理引擎（llama.cpp/ggml）静态或动态链接进 SerialAgent 主进程**（避免 Metal/CUDA 编译链复杂化、打包体积膨胀、推理异常拖垮采集 UI）。llama.cpp 为 MIT 许可，以独立子进程方式调用。
 - **不把模型权重打包进仓库或安装包**。模型由用户通过应用内下载入口从官方模型源自行下载，下载页展示对应模型许可证链接与说明。
-- **不通过 Wasm Gear 沙箱运行 LLM 推理**（Wasm 缺少 Metal/CUDA 原生加速，无收益）；本功能属于 AI 后端配置，不走 Gear 插件 ABI。
+- **不通过 Wasm Gear 沙箱或 WasmEdge WASI-NN 插件运行 LLM 推理**（维护者 2027-01-01 确认由 Serial Agent 直接 HTTP 调用大模型更优）：① macOS 原生 `llama-server`/Ollama 直接用 Metal GPU 加速，WASI-NN ggml 插件跨 Wasm 内存拷贝且官方预编译以 CPU 为主；② WASM32 线性内存 4GB 寻址天花板与模型张量交换不适合桌面 8B+ 推理；③ 0.20 alpha 插件 `API_VERSION` 刚升到 7、部分插件强依赖宿主 OpenSSL 3.5，会引入不必要的插件 ABI 与第三方动态库耦合；④ LLM 推理走外部 HTTP 进程可与网关锁定的 WasmEdge 0.14.1 Gear 沙箱完全解耦，网关后续升级不影响本地 AI。
 - 本地模型功能本身永久免费开源；模型权重本身的许可遵循各模型发布方条款，应用只做获取通道。
 
 ## 4. Hardware & Model Baseline

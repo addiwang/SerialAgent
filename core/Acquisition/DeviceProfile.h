@@ -48,13 +48,18 @@ struct DeviceProfile {
   QString host          = QStringLiteral("127.0.0.1");
   int tcpPort           = 502;
 
-  QString protocol      = QStringLiteral("modbus-rtu"); // modbus-rtu | modbus-tcp (gear reserved)
+  QString protocol      = QStringLiteral("modbus-rtu"); // modbus-rtu | modbus-tcp | gear
   int unitId            = 1;
   int pollIntervalMs    = 500;
-  QString gearId; // Reserved for M3 Gear mini-program integration
+  QString gearId; // Local Gear library storage id (gear protocol)
+  int gearVersionCode   = 0; // 0 = follow latest installed version
+  bool gearPollWritesSerial = false;
+  int groupGap          = 16; // Max skipped register addresses allowed inside one Modbus batch
+  int interFrameDelayMs = -1; // < 0 = auto (3.5 char time on serial, 0 on TCP)
 
   QVector<PointDef> points;
 
+  [[nodiscard]] int effectiveInterFrameDelayMs() const;
   [[nodiscard]] QJsonObject toJson() const;
   static bool fromJson(const QJsonObject& obj, DeviceProfile& out);
   [[nodiscard]] QString validate() const;
@@ -66,6 +71,12 @@ struct DeviceProfile {
 
 [[nodiscard]] double decodePointValue(const PointDef& def, const uint8_t* data, int len, bool* ok);
 [[nodiscard]] QString bytesToHex(const uint8_t* data, int len);
+
+bool validatePointDef(const PointDef& p, QString* err = nullptr);
+bool parsePointsCsv(const QString& text, QVector<PointDef>& out, QString* errorOut = nullptr);
+bool parsePointsJson(const QByteArray& json, QVector<PointDef>& out, QString* errorOut = nullptr);
+QByteArray exportPointsCsv(const QVector<PointDef>& points);
+bool importPointsFromFile(const QString& pathOrUrl, QVector<PointDef>& out, QString* errorOut = nullptr);
 
 class DeviceProfileStore {
 public:

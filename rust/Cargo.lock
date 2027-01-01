@@ -3,5 +3,9 @@
 version = 4
 
 [[package]]
+name = "sa-gear"
+version = "0.1.0"
+
+[[package]]
 name = "sa-protocols"
 version = "0.1.0"

@@ -41,7 +41,21 @@ public:
   void close();
   bool isOpen() const;
 
+  struct BlockResult {
+    bool ok = false;
+    int functionCode = 3;
+    int startAddress = 0;
+    int quantity = 0;
+    QByteArray data; // register bytes (2 per register) or packed coil bits
+    QString txHex;
+    QString rxHex;
+    QString error;
+  };
+
+  BlockResult readBlock(int functionCode, int startAddress, int quantity, int unitId, int timeoutMs);
   ModbusPointResult readPoint(const PointDef& def, int unitId, int timeoutMs);
+  bool writeRaw(const QByteArray& bytes, QString* errorOut = nullptr);
+  QByteArray readRaw(int maxBytes, int timeoutMs);
 
 private:
   friend bool modbusCbWrite(void*, const uint8_t*, size_t);

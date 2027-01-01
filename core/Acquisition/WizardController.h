@@ -53,6 +53,20 @@ class WizardController : public QObject {
   Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
   Q_PROPERTY(bool csvLogging READ csvLogging WRITE setCsvLogging NOTIFY csvLoggingChanged)
   Q_PROPERTY(QString csvFilePath READ csvFilePath NOTIFY csvLoggingChanged)
+  Q_PROPERTY(QVariantList gearLibrary READ gearLibrary NOTIFY gearLibraryChanged)
+  Q_PROPERTY(QVariantList gearLabels READ gearLabels NOTIFY gearLibraryChanged)
+  Q_PROPERTY(int selectedGearIndex READ selectedGearIndex NOTIFY profileChanged)
+  Q_PROPERTY(QString selectedGearLabel READ selectedGearLabel NOTIFY profileChanged)
+  Q_PROPERTY(QVariantList gearVersionLabels READ gearVersionLabels NOTIFY profileChanged)
+  Q_PROPERTY(int selectedGearVersionIndex READ selectedGearVersionIndex NOTIFY profileChanged)
+  Q_PROPERTY(QString selectedGearVersionLabel READ selectedGearVersionLabel NOTIFY profileChanged)
+  Q_PROPERTY(QString gearMetaText READ gearMetaText NOTIFY profileChanged)
+  Q_PROPERTY(QVariantList gearVersions READ gearVersions NOTIFY profileChanged)
+  Q_PROPERTY(int gearVersionCode READ gearVersionCode WRITE setGearVersionCode NOTIFY profileChanged)
+  Q_PROPERTY(QVariantMap lastGearTrace READ lastGearTrace NOTIFY gearTraceChanged)
+  Q_PROPERTY(int groupGap READ groupGap WRITE setGroupGap NOTIFY profileChanged)
+  Q_PROPERTY(int interFrameDelayMs READ interFrameDelayMs WRITE setInterFrameDelayMs NOTIFY profileChanged)
+  Q_PROPERTY(bool gearPollWritesSerial READ gearPollWritesSerial WRITE setGearPollWritesSerial NOTIFY profileChanged)
 
 public:
   static WizardController& instance();
@@ -83,6 +97,20 @@ public:
   QVariantList profiles() const { return m_profiles; }
   bool csvLogging() const { return m_csvLogging; }
   QString csvFilePath() const { return m_csvFilePath; }
+  QVariantList gearLibrary() const { return m_gearLibrary; }
+  QVariantList gearLabels() const;
+  int selectedGearIndex() const;
+  QString selectedGearLabel() const;
+  QVariantList gearVersionLabels() const;
+  int selectedGearVersionIndex() const;
+  QString selectedGearVersionLabel() const;
+  QString gearMetaText() const;
+  QVariantList gearVersions() const;
+  int gearVersionCode() const { return m_profile.gearVersionCode; }
+  QVariantMap lastGearTrace() const { return m_lastGearTrace; }
+  int groupGap() const { return m_profile.groupGap; }
+  int interFrameDelayMs() const { return m_profile.interFrameDelayMs; }
+  bool gearPollWritesSerial() const { return m_profile.gearPollWritesSerial; }
 
   Q_INVOKABLE void setTransportType(int t);
   Q_INVOKABLE void setPort(const QString& v);
@@ -98,6 +126,20 @@ public:
   Q_INVOKABLE void setPollIntervalMs(int v);
   Q_INVOKABLE void setCurvePointIndex(int v);
   Q_INVOKABLE void setCsvLogging(bool v);
+  void setGroupGap(int v);
+  void setInterFrameDelayMs(int v);
+  void setGearPollWritesSerial(bool v);
+  void setGearVersionCode(int v);
+
+  Q_INVOKABLE void refreshGearLibrary();
+  Q_INVOKABLE bool selectGear(const QString& storageId, int versionCode);
+  Q_INVOKABLE bool selectGearAtIndex(int index);
+  Q_INVOKABLE bool selectGearVersionAt(int index);
+  Q_INVOKABLE QString importGearWasm(const QString& pathOrUrl);
+  Q_INVOKABLE bool deleteGearVersion(const QString& storageId, int versionCode);
+  Q_INVOKABLE void replayGearHex(const QString& hexText);
+  Q_INVOKABLE bool importPointsFile(const QString& pathOrUrl);
+  Q_INVOKABLE bool exportPointsToFile(const QString& pathOrUrl);
 
   Q_INVOKABLE void nextStage();
   Q_INVOKABLE void prevStage();
@@ -139,6 +181,11 @@ signals:
   void curvePointIndexChanged();
   void profilesChanged();
   void csvLoggingChanged();
+  void gearLibraryChanged();
+  void gearTraceChanged();
+
+  // Queued worker -> main thread Gear result updates
+  void internalGearUpdate(bool hasSamples, const QVariantList& samples, const QVariantMap& trace, const QString& status);
   void probeCompleted(bool ok, const QString& summary);
   void rawTrafficLogged(const QString& line);
 
@@ -163,6 +210,8 @@ private:
   void refreshProfilesList();
   bool openCsvLog();
   void closeCsvLog();
+  void runGearAcquisitionThread(const DeviceProfile& prof);
+  void clearGearRows();
 
 private:
   DeviceProfile m_profile;
@@ -180,6 +229,11 @@ private:
   bool m_csvLogging = false;
   QString m_csvFilePath;
   std::unique_ptr<QFile> m_csvFile;
+  QVariantList m_gearLibrary;
+  QVariantMap m_lastGearTrace;
+  QStringList m_gearTagOrder;
+  QVariantMap m_gearSampleByTag; // tag -> {name,valueText,unit} row map
+  QVariantMap m_gearValuesByTag; // tag -> QVariant numeric value
 
   std::atomic<bool> m_acqStop{false};
   std::thread m_acqThread;

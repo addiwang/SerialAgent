@@ -1,0 +1,7 @@
+# SerialAgent — Normalize Rust cdylib install_name to @rpath and ad-hoc re-sign (GPL-3.0-or-later)
+if(APPLE)
+  execute_process(COMMAND "${INSTALL_NAME_TOOL}" -id "@rpath/libsa_protocols.dylib" "${RUST_LIB}" COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND "${INSTALL_NAME_TOOL}" -id "@rpath/libsa_gear.dylib" "${GEAR_LIB}" COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND "${CODESIGN}" --force --sign - "${RUST_LIB}" COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND "${CODESIGN}" --force --sign - "${GEAR_LIB}" COMMAND_ERROR_IS_FATAL ANY)
+endif()

@@ -184,6 +184,53 @@ RowLayout {
 
         Rectangle {
           Layout.fillWidth: true
+          visible: Cpp_Acquisition.protocol === "gear"
+          implicitHeight: visible ? traceCol.implicitHeight + 12 : 0
+          radius: 6
+          color: Cpp_ThemeManager.colors["groupbox_background"]
+          border.color: Cpp_ThemeManager.colors["groupbox_border"]
+          ColumnLayout {
+            id: traceCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 8
+            spacing: 2
+            Label {
+              Layout.fillWidth: true
+              font.bold: true
+              font.pixelSize: 11
+              text: qsTr("Gear 协议对照") + (Cpp_Acquisition.lastGearTrace.elapsedMs ? (" · " + Cpp_Acquisition.lastGearTrace.elapsedMs + " ms") : "")
+            }
+            Label {
+              Layout.fillWidth: true
+              font.pixelSize: 10
+              wrapMode: Label.WrapAtWordBoundaryOrAnywhere
+              maximumLineCount: 2
+              elide: Label.ElideRight
+              text: qsTr("输入帧: ") + (Cpp_Acquisition.lastGearTrace.inHex || "—")
+            }
+            Label {
+              Layout.fillWidth: true
+              font.pixelSize: 10
+              wrapMode: Label.WrapAtWordBoundaryOrAnywhere
+              maximumLineCount: 2
+              elide: Label.ElideRight
+              text: qsTr("回写串口: ") + (Cpp_Acquisition.lastGearTrace.outHex || "（无）")
+            }
+            Label {
+              Layout.fillWidth: true
+              font.pixelSize: 10
+              wrapMode: Label.WrapAtWordBoundaryOrAnywhere
+              maximumLineCount: 2
+              elide: Label.ElideRight
+              text: qsTr("解析结果: ") + (Cpp_Acquisition.lastGearTrace.resText || "—")
+            }
+          }
+        }
+
+        Rectangle {
+          Layout.fillWidth: true
           implicitHeight: 30
           color: Cpp_ThemeManager.colors["groupbox_background"]
           RowLayout {

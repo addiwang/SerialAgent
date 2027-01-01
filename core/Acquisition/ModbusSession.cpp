@@ -172,6 +172,32 @@ bool ModbusSession::isOpen() const
   return false;
 }
 
+namespace {
+
+bool runModbusRaw(ModbusSession* self, uint32_t mode, int functionCode, int startAddress, int quantity,
+                  int unitId, int timeoutMs, SaModbusReadResponse& out)
+{
+  SaModbusReadRequest req{};
+  req.mode = mode;
+  req.unit_id = static_cast<uint8_t>(unitId);
+  req.function_code = static_cast<uint8_t>(functionCode);
+  req.start_address = static_cast<uint16_t>(startAddress);
+  req.quantity = static_cast<uint16_t>(quantity);
+  req.timeout_ms = static_cast<uint32_t>(timeoutMs > 0 ? timeoutMs : 1000);
+
+  SaByteTransport tr{};
+  tr.user_data = self;
+  tr.write_all = modbusCbWrite;
+  tr.read_exact = modbusCbRead;
+  tr.flush_input = modbusCbFlush;
+
+  std::memset(&out, 0, sizeof(out));
+  sa_modbus_read(&tr, &req, &out);
+  return out.status == kSaMbOk;
+}
+
+} // namespace
+
 ModbusPointResult ModbusSession::readPoint(const PointDef& def, int unitId, int timeoutMs)
 {
   ModbusPointResult res;
@@ -179,28 +205,11 @@ ModbusPointResult ModbusSession::readPoint(const PointDef& def, int unitId, int 
     res.error = QStringLiteral("设备连接未打开");
     return res;
   }
-
-  SaModbusReadRequest req{};
-  req.mode = static_cast<uint32_t>(m_mode);
-  req.unit_id = static_cast<uint8_t>(unitId);
-  req.function_code = static_cast<uint8_t>(def.functionCode);
-  req.start_address = static_cast<uint16_t>(def.address);
-  req.quantity = static_cast<uint16_t>((def.functionCode == 1 || def.functionCode == 2) ? 1 : def.registerCount());
-  req.timeout_ms = static_cast<uint32_t>(timeoutMs > 0 ? timeoutMs : 1000);
-
-  SaByteTransport tr{};
-  tr.user_data = this;
-  tr.write_all = modbusCbWrite;
-  tr.read_exact = modbusCbRead;
-  tr.flush_input = modbusCbFlush;
-
+  const int qty = (def.functionCode == 1 || def.functionCode == 2) ? 1 : def.registerCount();
   SaModbusReadResponse out;
-  std::memset(&out, 0, sizeof(out));
-  sa_modbus_read(&tr, &req, &out);
-
+  runModbusRaw(this, static_cast<uint32_t>(m_mode), def.functionCode, def.address, qty, unitId, timeoutMs, out);
   res.txHex = bytesToHex(out.tx_frame, static_cast<int>(qMin<uint32_t>(out.tx_len, kSaMaxModbusFrame)));
   res.rxHex = bytesToHex(out.rx_frame, static_cast<int>(qMin<uint32_t>(out.rx_len, kSaMaxModbusFrame)));
-
   if (out.status != kSaMbOk) {
     res.error = statusMessage(out);
     return res;
@@ -209,19 +218,80 @@ ModbusPointResult ModbusSession::readPoint(const PointDef& def, int unitId, int 
     res.error = QStringLiteral("响应数据区间越界");
     return res;
   }
-
   bool decodeOk = false;
   const double v = decodePointValue(def, out.rx_frame + out.data_offset, static_cast<int>(out.data_len), &decodeOk);
   if (!decodeOk) {
     res.error = QStringLiteral("点位数据长度不足以解析该数据类型");
     return res;
   }
-
   res.ok = true;
   res.value = v;
   res.text = QString::number(v, 'f', qBound(0, def.decimals, 6));
   res.rawHex = bytesToHex(out.rx_frame + out.data_offset, static_cast<int>(out.data_len));
   return res;
+}
+
+ModbusSession::BlockResult ModbusSession::readBlock(int functionCode, int startAddress, int quantity, int unitId, int timeoutMs)
+{
+  BlockResult res;
+  res.functionCode = functionCode;
+  res.startAddress = startAddress;
+  res.quantity = quantity;
+  if (!isOpen()) {
+    res.error = QStringLiteral("设备连接未打开");
+    return res;
+  }
+  SaModbusReadResponse out;
+  runModbusRaw(this, static_cast<uint32_t>(m_mode), functionCode, startAddress, quantity, unitId, timeoutMs, out);
+  res.txHex = bytesToHex(out.tx_frame, static_cast<int>(qMin<uint32_t>(out.tx_len, kSaMaxModbusFrame)));
+  res.rxHex = bytesToHex(out.rx_frame, static_cast<int>(qMin<uint32_t>(out.rx_len, kSaMaxModbusFrame)));
+  if (out.status != kSaMbOk) {
+    res.error = statusMessage(out);
+    return res;
+  }
+  if (out.data_offset + out.data_len > out.rx_len || out.data_len > kSaMaxModbusFrame) {
+    res.error = QStringLiteral("块响应数据区间越界");
+    return res;
+  }
+  res.data = QByteArray(reinterpret_cast<const char*>(out.rx_frame + out.data_offset), static_cast<int>(out.data_len));
+  res.ok = true;
+  return res;
+}
+
+bool ModbusSession::writeRaw(const QByteArray& bytes, QString* errorOut)
+{
+  if (bytes.isEmpty())
+    return true;
+  if (!isOpen()) {
+    if (errorOut) *errorOut = QStringLiteral("通道未打开");
+    return false;
+  }
+  const bool ok = modbusCbWrite(this, reinterpret_cast<const uint8_t*>(bytes.constData()), static_cast<size_t>(bytes.size()));
+  if (!ok && errorOut)
+    *errorOut = QStringLiteral("写串口/网络失败");
+  return ok;
+}
+
+QByteArray ModbusSession::readRaw(int maxBytes, int timeoutMs)
+{
+  QByteArray out;
+  if (!isOpen() || maxBytes <= 0)
+    return out;
+  const qint64 avail = m_serial ? m_serial->bytesAvailable() : m_tcp->bytesAvailable();
+  if (avail <= 0) {
+    if (m_serial) m_serial->waitForReadyRead(qMax(1, timeoutMs));
+    else m_tcp->waitForReadyRead(qMax(1, timeoutMs));
+  }
+  const int toRead = qMin(maxBytes, static_cast<int>(m_serial ? m_serial->bytesAvailable() : m_tcp->bytesAvailable()));
+  if (toRead > 0) {
+    out.resize(toRead);
+    const qint64 n = m_serial ? m_serial->read(out.data(), toRead) : m_tcp->read(out.data(), toRead);
+    if (n < 0)
+      out.clear();
+    else
+      out.truncate(static_cast<int>(n));
+  }
+  return out;
 }
 
 } // namespace Sa

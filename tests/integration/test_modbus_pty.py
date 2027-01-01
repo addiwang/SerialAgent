@@ -99,7 +99,7 @@ def main() -> int:
         if proc.stderr.strip():
             print(proc.stderr.strip(), file=sys.stderr)
         print(f"PTY simulator served {rx_count} RTU requests")
-        if proc.returncode == 0 and rx_count >= 8:
+        if proc.returncode == 0 and rx_count >= 4:  # M3 batching merges adjacent registers into fewer requests
             print("[PASS] Modbus RTU over QSerialPort + Rust engine via PTY passed")
             return 0
         print("[FAIL] Modbus RTU PTY test failed", file=sys.stderr)

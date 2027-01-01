@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import QtQuick.Dialogs
 
 import "../../Widgets" as Widgets
 
@@ -21,7 +22,7 @@ ColumnLayout {
   }
 
   function scrollToStage(s) {
-    const boxes = [ifaceBox, linkBox, pointsBox, pointsBox, probeBox]
+    const boxes = [ifaceBox, linkBox, Cpp_Acquisition.protocol === "gear" ? gearBox : pointsBox, pointsBox, probeBox]
     const box = boxes[Math.max(0, Math.min(4, s))]
     const maxY = Math.max(0, formCol.implicitHeight - formFlick.height)
     formFlick.contentY = Math.max(0, Math.min(box.y, maxY))
@@ -71,8 +72,8 @@ ColumnLayout {
 
           ComboBox {
             Layout.fillWidth: true
-            model: ["modbus-rtu", "modbus-tcp"]
-            currentIndex: model.indexOf(Cpp_Acquisition.protocol)
+            model: ["modbus-rtu", "modbus-tcp", "gear"]
+            currentIndex: Math.max(0, model.indexOf(Cpp_Acquisition.protocol))
             onActivated: (index) => Cpp_Acquisition.setProtocol(model[index])
           }
         }
@@ -184,6 +185,7 @@ ColumnLayout {
           GridLayout {
             columns: 2
             Layout.fillWidth: true
+            visible: Cpp_Acquisition.protocol !== "gear"
             columnSpacing: 8
             Label { text: qsTr("Modbus 站号") }
             TextField {
@@ -191,6 +193,17 @@ ColumnLayout {
               text: Cpp_Acquisition.unitId
               onEditingFinished: Cpp_Acquisition.setUnitId(parseInt(text) || 1)
             }
+            Label { text: qsTr("合批跨洞上限") }
+            TextField {
+              Layout.fillWidth: true
+              text: Cpp_Acquisition.groupGap
+              placeholderText: "16"
+              onEditingFinished: Cpp_Acquisition.setGroupGap(parseInt(text) || 0)
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
             Label { text: qsTr("采集周期(ms)") }
             TextField {
               Layout.fillWidth: true
@@ -198,13 +211,132 @@ ColumnLayout {
               onEditingFinished: Cpp_Acquisition.setPollIntervalMs(parseInt(text) || 500)
             }
           }
+
+          RowLayout {
+            Layout.fillWidth: true
+            visible: Cpp_Acquisition.transportType === 0
+            Label { text: qsTr("帧间间隔(ms, -1自动)") }
+            TextField {
+              Layout.fillWidth: true
+              text: Cpp_Acquisition.interFrameDelayMs
+              onEditingFinished: Cpp_Acquisition.setInterFrameDelayMs(text === "" ? -1 : parseInt(text))
+            }
+          }
         }
+      }
+
+      // Gear plugin panel
+      GroupBox {
+        id: gearBox
+        title: qsTr("③ Gear 插件（本地沙箱运行）")
+        visible: Cpp_Acquisition.protocol === "gear"
+        Layout.fillWidth: true
+
+        ColumnLayout {
+          anchors.fill: parent
+          spacing: 6
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            ComboBox {
+              id: gearPickBox
+              Layout.fillWidth: true
+              model: Cpp_Acquisition.gearLabels
+              currentIndex: Cpp_Acquisition.selectedGearIndex
+              displayText: Cpp_Acquisition.selectedGearLabel
+              onActivated: (index) => Cpp_Acquisition.selectGearAtIndex(index)
+            }
+            ComboBox {
+              id: verPickBox
+              Layout.preferredWidth: 86
+              model: Cpp_Acquisition.gearVersionLabels
+              currentIndex: Cpp_Acquisition.selectedGearVersionIndex
+              displayText: Cpp_Acquisition.selectedGearVersionLabel
+              onActivated: (i) => Cpp_Acquisition.selectGearVersionAt(i)
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Widgets.PushButton {
+              text: qsTr("导入 .wasm…")
+              onClicked: gearFileDialog.open()
+            }
+            Widgets.PushButton {
+              text: qsTr("刷新库")
+              onClicked: Cpp_Acquisition.refreshGearLibrary()
+            }
+            Item { Layout.fillWidth: true }
+          }
+
+          Label {
+            Layout.fillWidth: true
+            text: Cpp_Acquisition.gearMetaText
+            wrapMode: Label.WrapAtWordBoundaryOrAnywhere
+            font.pixelSize: 11
+          }
+
+          CheckBox {
+            Layout.fillWidth: true
+            text: qsTr("poll_output 非 JSON 字节写回串口")
+            checked: Cpp_Acquisition.gearPollWritesSerial
+            onToggled: Cpp_Acquisition.setGearPollWritesSerial(checked)
+          }
+
+          Label {
+            Layout.fillWidth: true
+            visible: Cpp_Acquisition.transportType === 0 && Cpp_Acquisition.port.length === 0
+            text: qsTr("串口留空时「开始采集」进入纯定时模式（靠 timer_interval 运行 poll_output）")
+            wrapMode: Label.WrapAtWordBoundaryOrAnywhere
+            font.pixelSize: 10
+            opacity: 0.75
+          }
+
+          Label { text: qsTr("离线回放（无需硬件）"); font.bold: true }
+          TextField {
+            id: replayHexField
+            Layout.fillWidth: true
+            placeholderText: qsTr("粘贴十六进制帧，如 AA 55 19 3C 7F")
+            font.family: "Menlo"
+          }
+          Widgets.PushButton {
+            Layout.fillWidth: true
+            text: qsTr("回放试采（喂给沙箱 Gear）")
+            enabled: !Cpp_Acquisition.busy && !Cpp_Acquisition.acquiring
+            onClicked: Cpp_Acquisition.replayGearHex(replayHexField.text)
+          }
+        }
+      }
+
+      FileDialog {
+        id: gearFileDialog
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Wasm Gear (*.wasm)", "所有文件 (*)"]
+        onAccepted: Cpp_Acquisition.importGearWasm(selectedFile.toString())
+      }
+
+      FileDialog {
+        id: importPointsDialog
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["点位表 (*.csv *.json)", "CSV (*.csv)", "JSON (*.json)"]
+        onAccepted: Cpp_Acquisition.importPointsFile(selectedFile.toString())
+      }
+
+      FileDialog {
+        id: exportPointsDialog
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "csv"
+        nameFilters: ["CSV (*.csv)"]
+        onAccepted: Cpp_Acquisition.exportPointsToFile(selectedFile.toString())
       }
 
       // ③ Points editor
       GroupBox {
         id: pointsBox
         title: qsTr("③ 点位表（只读寄存器/线圈）")
+        visible: Cpp_Acquisition.protocol !== "gear"
         Layout.fillWidth: true
         ColumnLayout {
           anchors.fill: parent
@@ -301,10 +433,22 @@ ColumnLayout {
             }
           }
 
-          Widgets.PushButton {
+          RowLayout {
             Layout.fillWidth: true
-            text: qsTr("＋ 添加点位")
-            onClicked: Cpp_Acquisition.addDefaultPoint()
+            spacing: 6
+            Widgets.PushButton {
+              Layout.fillWidth: true
+              text: qsTr("＋ 添加点位")
+              onClicked: Cpp_Acquisition.addDefaultPoint()
+            }
+            Widgets.PushButton {
+              text: qsTr("导入点位表…")
+              onClicked: importPointsDialog.open()
+            }
+            Widgets.PushButton {
+              text: qsTr("导出 CSV…")
+              onClicked: exportPointsDialog.open()
+            }
           }
         }
       }
@@ -331,6 +475,7 @@ ColumnLayout {
             Layout.fillWidth: true
             wrapMode: Label.WrapAtWordBoundaryOrAnywhere
             font.pixelSize: 12
+            visible: Cpp_Acquisition.protocol !== "gear"
             text: Cpp_Acquisition.lastTxHex.length > 0
                   ? qsTr("TX: %1\nRX: %2").arg(Cpp_Acquisition.lastTxHex).arg(Cpp_Acquisition.lastRxHex)
                   : qsTr("试采后会在这里显示最近一次原始收发十六进制字节")

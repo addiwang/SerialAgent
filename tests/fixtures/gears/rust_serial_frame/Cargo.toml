@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+
+[package]
+name = "sa_fixture_serial_frame"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Self-contained clean-room Gear ABI v2 test fixture (no customer data)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1

@@ -15,6 +15,13 @@ ColumnLayout {
   property string notice: ""
 
   FileDialog {
+    id: importGearDialog
+    fileMode: FileDialog.OpenFile
+    nameFilters: ["Wasm Gear (*.wasm)"]
+    onAccepted: Cpp_Acquisition.importGearWasm(selectedFile.toString())
+  }
+
+  FileDialog {
     id: saveProjectDialog
     fileMode: FileDialog.SaveFile
     defaultSuffix: "ssproj.json"
@@ -51,20 +58,6 @@ ColumnLayout {
     }
   }
 
-  RowLayout {
-    spacing: 6
-    Layout.fillWidth: true
-    Widgets.PushButton {
-      Layout.fillWidth: true
-      text: qsTr("导出兼容项目文件 JSON…")
-      onClicked: saveProjectDialog.open()
-    }
-    Widgets.PushButton {
-      text: qsTr("刷新")
-      onClicked: Cpp_Acquisition.refreshProfiles()
-    }
-  }
-
   Label {
     Layout.fillWidth: true
     text: root.notice
@@ -73,9 +66,17 @@ ColumnLayout {
     wrapMode: Label.WrapAtWordBoundaryOrAnywhere
   }
 
+  RowLayout {
+    Layout.fillWidth: true
+    Label { text: qsTr("设备档案"); font.bold: true; Layout.fillWidth: true }
+    Widgets.PushButton { text: qsTr("导出兼容项目 JSON…"); onClicked: saveProjectDialog.open() }
+    Widgets.PushButton { text: qsTr("刷新"); onClicked: Cpp_Acquisition.refreshProfiles() }
+  }
+
   ListView {
     Layout.fillWidth: true
     Layout.fillHeight: true
+    Layout.preferredHeight: 3
     clip: true
     spacing: 6
     model: Cpp_Acquisition.profiles
@@ -115,6 +116,60 @@ ColumnLayout {
             onClicked: Cpp_Acquisition.deleteProfileById(modelData.id)
           }
           Item { Layout.fillWidth: true }
+        }
+      }
+    }
+  }
+
+  GroupBox {
+    Layout.fillWidth: true
+    title: qsTr("本地 Gear 库（多版本缓存 / 可切换回滚）")
+    Layout.fillHeight: true
+    Layout.preferredHeight: 2
+
+    ColumnLayout {
+      anchors.fill: parent
+      spacing: 4
+      RowLayout {
+        Layout.fillWidth: true
+        Widgets.PushButton { text: qsTr("导入 .wasm…"); onClicked: importGearDialog.open() }
+        Widgets.PushButton { text: qsTr("刷新"); onClicked: Cpp_Acquisition.refreshGearLibrary() }
+      }
+      ListView {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        spacing: 4
+        model: Cpp_Acquisition.gearLibrary
+        delegate: Rectangle {
+          width: parent ? parent.width : 0
+          implicitHeight: gRow.implicitHeight + 10
+          radius: 5
+          color: modelData.storageId === Cpp_Acquisition.gearId ? Cpp_ThemeManager.colors["base"] : "transparent"
+          border.color: Cpp_ThemeManager.colors["groupbox_border"]
+          RowLayout {
+            id: gRow
+            anchors.fill: parent
+            anchors.margins: 5
+            spacing: 6
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: 1
+              Label { text: (modelData.name || modelData.storageId) + "  [v" + modelData.versionCode + "]"; font.bold: true; font.pixelSize: 11; elide: Label.ElideRight; Layout.fillWidth: true }
+              Label { text: "storageId=" + modelData.storageId + " · timer " + modelData.timerMs + "ms"; font.pixelSize: 10; opacity: 0.7; elide: Label.ElideRight; Layout.fillWidth: true }
+            }
+            Widgets.PushButton {
+              text: qsTr("用此版")
+              onClicked: {
+                if (Cpp_Acquisition.selectGear(modelData.storageId, modelData.versionCode))
+                  root.notice = qsTr("已在向导选中 Gear %1 版本 v%2").arg(modelData.storageId).arg(modelData.versionCode)
+              }
+            }
+            Widgets.PushButton {
+              text: qsTr("删")
+              onClicked: Cpp_Acquisition.deleteGearVersion(modelData.storageId, modelData.versionCode)
+            }
+          }
         }
       }
     }

@@ -19,6 +19,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QUrl>
 #include <QUuid>
 
 #include "Core/DataModel/Frame.h"
@@ -64,9 +65,32 @@ bool PointDef::fromJson(const QJsonObject& o, PointDef& out)
   p.offset      = o.value(QStringLiteral("offset")).toDouble(p.offset);
   p.unit        = o.value(QStringLiteral("unit")).toString(p.unit);
   p.decimals    = o.value(QStringLiteral("decimals")).toInt(p.decimals);
-  if (p.name.isEmpty() || p.functionCode < 1 || p.address < 0 || p.address > 65535)
+  if (!validatePointDef(p, nullptr))
     return false;
   out = p;
+  return true;
+}
+
+bool validatePointDef(const PointDef& p, QString* err)
+{
+  auto fail = [&](const QString& m) { if (err) *err = m; return false; };
+  if (p.name.trimmed().isEmpty())
+    return fail(QStringLiteral("点位名称不能为空"));
+  if (p.functionCode < 1 || p.functionCode > 4)
+    return fail(QStringLiteral("点位「%1」功能码须为 1–4").arg(p.name));
+  if (p.address < 0 || p.address > 65535)
+    return fail(QStringLiteral("点位「%1」地址须在 0–65535").arg(p.name));
+  const QString dt = p.dataType.toUpper();
+  if (dt != QLatin1String("UINT16") && dt != QLatin1String("INT16") && dt != QLatin1String("UINT32")
+      && dt != QLatin1String("INT32") && dt != QLatin1String("FLOAT32"))
+    return fail(QStringLiteral("点位「%1」数据类型不支持：%2").arg(p.name, p.dataType));
+  const QString bo = p.byteOrder.toUpper();
+  if (bo != QLatin1String("ABCD") && bo != QLatin1String("CDAB") && bo != QLatin1String("BADC") && bo != QLatin1String("DCBA"))
+    return fail(QStringLiteral("点位「%1」字节序不支持：%2").arg(p.name, p.byteOrder));
+  if (p.address + p.registerCount() - 1 > 65535)
+    return fail(QStringLiteral("点位「%1」地址区间超出 65535").arg(p.name));
+  if (p.decimals < 0 || p.decimals > 6)
+    return fail(QStringLiteral("点位「%1」小数位须在 0–6").arg(p.name));
   return true;
 }
 
@@ -93,6 +117,10 @@ QJsonObject DeviceProfile::toJson() const
   o.insert(QStringLiteral("unitId"), unitId);
   o.insert(QStringLiteral("pollIntervalMs"), pollIntervalMs);
   o.insert(QStringLiteral("gearId"), gearId);
+  o.insert(QStringLiteral("gearVersionCode"), gearVersionCode);
+  o.insert(QStringLiteral("gearPollWritesSerial"), gearPollWritesSerial);
+  o.insert(QStringLiteral("groupGap"), groupGap);
+  o.insert(QStringLiteral("interFrameDelayMs"), interFrameDelayMs);
   QJsonArray arr;
   for (const auto& pt : points)
     arr.append(pt.toJson());
@@ -123,6 +151,10 @@ bool DeviceProfile::fromJson(const QJsonObject& o, DeviceProfile& out)
   p.unitId        = o.value(QStringLiteral("unitId")).toInt(1);
   p.pollIntervalMs = o.value(QStringLiteral("pollIntervalMs")).toInt(500);
   p.gearId        = o.value(QStringLiteral("gearId")).toString();
+  p.gearVersionCode = o.value(QStringLiteral("gearVersionCode")).toInt(0);
+  p.gearPollWritesSerial = o.value(QStringLiteral("gearPollWritesSerial")).toBool(false);
+  p.groupGap      = o.value(QStringLiteral("groupGap")).toInt(16);
+  p.interFrameDelayMs = o.value(QStringLiteral("interFrameDelayMs")).toInt(-1);
   p.points.clear();
   const auto arr = o.value(QStringLiteral("points")).toArray();
   for (const auto& v : arr) {
@@ -136,24 +168,51 @@ bool DeviceProfile::fromJson(const QJsonObject& o, DeviceProfile& out)
   return true;
 }
 
+int DeviceProfile::effectiveInterFrameDelayMs() const
+{
+  if (interFrameDelayMs >= 0)
+    return interFrameDelayMs;
+  if (transport == QLatin1String("serial") && baudRate > 0)
+    return qMax(2, static_cast<int>(std::ceil(3.5 * 11.0 * 1000.0 / static_cast<double>(baudRate))));
+  return 0;
+}
+
 QString DeviceProfile::validate() const
 {
   if (transport != QLatin1String("serial") && transport != QLatin1String("tcp"))
     return QStringLiteral("不支持的物理连接类型: %1").arg(transport);
-  if (transport == QLatin1String("serial") && port.trimmed().isEmpty())
+  if (transport == QLatin1String("serial") && port.trimmed().isEmpty() && protocol != QLatin1String("gear"))
     return QStringLiteral("请选择串口设备");
-  if (transport == QLatin1String("tcp") && host.trimmed().isEmpty())
-    return QStringLiteral("请填写 Modbus TCP 主机地址");
-  if (baudRate <= 0 || tcpPort <= 0 || tcpPort > 65535)
-    return QStringLiteral("波特率或 TCP 端口超出范围");
+  if (transport == QLatin1String("tcp") && host.trimmed().isEmpty() && protocol != QLatin1String("gear"))
+    return QStringLiteral("请填写 TCP 主机地址");
+  if (transport == QLatin1String("tcp") && (tcpPort <= 0 || tcpPort > 65535) && protocol != QLatin1String("gear"))
+    return QStringLiteral("TCP 端口超出范围");
+  if (baudRate <= 0)
+    return QStringLiteral("波特率超出范围");
   if (unitId < 0 || unitId > 247)
     return QStringLiteral("Modbus 站号须在 0–247 之间");
-  if (protocol != QLatin1String("modbus-rtu") && protocol != QLatin1String("modbus-tcp"))
-    return QStringLiteral("当前里程碑支持的协议为 Modbus RTU 或 Modbus TCP");
-  if (points.isEmpty())
-    return QStringLiteral("点位列表不能为空，请至少添加一个点位");
+  if (groupGap < 0 || groupGap > 125)
+    return QStringLiteral("合批跨洞上限须在 0–125 之间");
+  if (interFrameDelayMs < -1 || interFrameDelayMs > 5000)
+    return QStringLiteral("帧间延迟须在 -1（自动）到 5000 ms 之间");
   if (pollIntervalMs < 100)
     return QStringLiteral("采集周期不能小于 100 ms");
+
+  if (protocol == QLatin1String("gear")) {
+    if (gearId.trimmed().isEmpty())
+      return QStringLiteral("请先选择或导入一个本地 Gear 插件");
+    return QString();
+  }
+
+  if (protocol != QLatin1String("modbus-rtu") && protocol != QLatin1String("modbus-tcp"))
+    return QStringLiteral("当前支持的协议为 Modbus RTU、Modbus TCP 或 Gear 插件");
+  if (points.isEmpty())
+    return QStringLiteral("点位列表不能为空，请至少添加一个点位");
+  for (const auto& pt : points) {
+    QString err;
+    if (!validatePointDef(pt, &err))
+      return err;
+  }
   return QString();
 }
 
@@ -176,6 +235,16 @@ QJsonObject DeviceProfile::toCompatibleProjectJson() const
     d.units     = pt.unit;
     group.datasets.push_back(d);
     ++idx;
+  }
+
+  if (group.datasets.empty()) {
+    DataModel::Dataset d;
+    d.index = 0;
+    d.datasetId = 1;
+    d.groupId = 0;
+    d.uniqueId = 1;
+    d.title = gearId.isEmpty() ? QStringLiteral("Gear 数据") : gearId;
+    group.datasets.push_back(d);
   }
 
   QJsonObject root;
@@ -296,6 +365,248 @@ QString bytesToHex(const uint8_t* data, int len)
     out.append(h);
   }
   return out;
+}
+
+namespace {
+
+QVector<QStringList> splitCsvRows(const QString& text, QChar sep)
+{
+  QVector<QStringList> rows;
+  QStringList row;
+  QString cur;
+  bool inQuotes = false;
+  for (int i = 0; i < text.size(); ++i) {
+    const QChar c = text.at(i);
+    if (inQuotes) {
+      if (c == QLatin1Char('"')) {
+        if (i + 1 < text.size() && text.at(i + 1) == QLatin1Char('"')) {
+          cur.append(QLatin1Char('"'));
+          ++i;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur.append(c);
+      }
+      continue;
+    }
+    if (c == QLatin1Char('"') && cur.trimmed().isEmpty()) {
+      cur.clear();
+      inQuotes = true;
+    } else if (c == sep) {
+      row.append(cur.trimmed());
+      cur.clear();
+    } else if (c == QLatin1Char('\n') || c == QLatin1Char('\r')) {
+      if (c == QLatin1Char('\r') && i + 1 < text.size() && text.at(i + 1) == QLatin1Char('\n'))
+        ++i;
+      row.append(cur.trimmed());
+      cur.clear();
+      rows.append(row);
+      row.clear();
+    } else {
+      cur.append(c);
+    }
+  }
+  if (!cur.isEmpty() || !row.isEmpty()) {
+    row.append(cur.trimmed());
+    rows.append(row);
+  }
+  return rows;
+}
+
+QChar detectCsvSeparator(const QString& text)
+{
+  const QString first = text.section(QLatin1Char('\n'), 0, 0);
+  const int commas = first.count(QLatin1Char(','));
+  const int semis = first.count(QLatin1Char(';'));
+  const int tabs = first.count(QLatin1Char('\t'));
+  if (semis > commas && semis >= tabs) return QChar(';');
+  if (tabs > commas && tabs > semis) return QChar('\t');
+  return QChar(',');
+}
+
+int csvColumnIndex(const QStringList& header, const QStringList& aliases)
+{
+  for (int i = 0; i < header.size(); ++i) {
+    const QString h = header.at(i).trimmed().toLower();
+    for (const auto& a : aliases) {
+      if (h == a.toLower())
+        return i;
+    }
+  }
+  return -1;
+}
+
+bool parseCsvInt(const QString& s, int* out)
+{
+  const QString t = s.trimmed();
+  if (t.isEmpty()) return false;
+  bool ok = false;
+  int v = 0;
+  if (t.startsWith(QLatin1String("0x"), Qt::CaseInsensitive))
+    v = t.mid(2).toInt(&ok, 16);
+  else
+    v = t.toInt(&ok, 10);
+  if (!ok) return false;
+  *out = v;
+  return true;
+}
+
+int parseFunctionCode(const QString& s, bool* ok)
+{
+  int v = 0;
+  if (parseCsvInt(s, &v)) {
+    *ok = (v >= 1 && v <= 4);
+    return v;
+  }
+  const QString t = s.trimmed().toLower();
+  if (t.contains(QStringLiteral("线圈")) || t.contains(QStringLiteral("coil"))) v = 1;
+  else if (t.contains(QStringLiteral("离散")) || t.contains(QStringLiteral("discrete"))) v = 2;
+  else if (t.contains(QStringLiteral("输入寄存器")) || t == QLatin1String("input") || t == QLatin1String("input register")) v = 4;
+  else if (t.contains(QStringLiteral("保持")) || t.contains(QStringLiteral("holding"))) v = 3;
+  else { *ok = false; return 0; }
+  *ok = true;
+  return v;
+}
+
+} // namespace
+
+bool parsePointsCsv(const QString& rawText, QVector<PointDef>& out, QString* errorOut)
+{
+  QString text = rawText;
+  if (text.startsWith(QChar(0xFEFF)))
+    text.remove(0, 1);
+  const QChar sep = detectCsvSeparator(text);
+  const auto rawRows = splitCsvRows(text, sep);
+  QVector<QStringList> rows;
+  for (const auto& r : rawRows) {
+    bool allBlank = true;
+    for (const auto& c : r) {
+      if (!c.trimmed().isEmpty()) { allBlank = false; break; }
+    }
+    if (!allBlank && !(r.size() == 1 && r.first().startsWith(QLatin1Char('#'))))
+      rows.append(r);
+  }
+  if (rows.size() < 2) {
+    if (errorOut) *errorOut = QStringLiteral("CSV 须包含表头行和至少一行点位数据");
+    return false;
+  }
+
+  const QStringList header = rows.first();
+  const int ciName = csvColumnIndex(header, {QStringLiteral("name"), QStringLiteral("名称"), QStringLiteral("点位名称")});
+  const int ciFunc = csvColumnIndex(header, {QStringLiteral("function"), QStringLiteral("func"), QStringLiteral("功能码"), QStringLiteral("功能码/类型")});
+  const int ciAddr = csvColumnIndex(header, {QStringLiteral("address"), QStringLiteral("addr"), QStringLiteral("地址"), QStringLiteral("起始地址")});
+  const int ciType = csvColumnIndex(header, {QStringLiteral("datatype"), QStringLiteral("数据类型"), QStringLiteral("类型")});
+  const int ciByte = csvColumnIndex(header, {QStringLiteral("byteorder"), QStringLiteral("字节序")});
+  const int ciScale = csvColumnIndex(header, {QStringLiteral("scale"), QStringLiteral("缩放"), QStringLiteral("系数"), QStringLiteral("倍率")});
+  const int ciOff = csvColumnIndex(header, {QStringLiteral("offset"), QStringLiteral("偏移")});
+  const int ciUnit = csvColumnIndex(header, {QStringLiteral("unit"), QStringLiteral("单位")});
+  const int ciDec = csvColumnIndex(header, {QStringLiteral("decimals"), QStringLiteral("小数位"), QStringLiteral("小数位数")});
+
+  if (ciAddr < 0) {
+    if (errorOut) *errorOut = QStringLiteral("CSV 缺少地址列（address / 地址）");
+    return false;
+  }
+
+  QVector<PointDef> next;
+  for (int r = 1; r < rows.size(); ++r) {
+    const QStringList& row = rows.at(r);
+    auto cell = [&](int idx) -> QString { return (idx >= 0 && idx < row.size()) ? row.at(idx) : QString(); };
+    PointDef pt;
+    pt.name = cell(ciName).isEmpty() ? QStringLiteral("点位 %1").arg(r) : cell(ciName);
+    bool ok = true;
+    if (!cell(ciFunc).isEmpty())
+      pt.functionCode = parseFunctionCode(cell(ciFunc), &ok);
+    if (!ok || !parseCsvInt(cell(ciAddr), &pt.address)) {
+      if (errorOut) *errorOut = QStringLiteral("CSV 第 %1 行功能码或地址无效").arg(r + 1);
+      return false;
+    }
+    if (!cell(ciType).isEmpty()) pt.dataType = cell(ciType).toUpper();
+    if (!cell(ciByte).isEmpty()) pt.byteOrder = cell(ciByte).toUpper();
+    if (!cell(ciScale).isEmpty()) { pt.scale = cell(ciScale).toDouble(&ok); if (!ok) { if (errorOut) *errorOut = QStringLiteral("CSV 第 %1 行缩放无效").arg(r + 1); return false; } }
+    if (!cell(ciOff).isEmpty()) { pt.offset = cell(ciOff).toDouble(&ok); if (!ok) { if (errorOut) *errorOut = QStringLiteral("CSV 第 %1 行偏移无效").arg(r + 1); return false; } }
+    if (!cell(ciUnit).isEmpty()) pt.unit = cell(ciUnit);
+    if (!cell(ciDec).isEmpty()) { pt.decimals = cell(ciDec).toInt(&ok); if (!ok) { if (errorOut) *errorOut = QStringLiteral("CSV 第 %1 行小数位无效").arg(r + 1); return false; } }
+    QString perr;
+    if (!validatePointDef(pt, &perr)) {
+      if (errorOut) *errorOut = QStringLiteral("CSV 第 %1 行：%2").arg(r + 1).arg(perr);
+      return false;
+    }
+    next.append(pt);
+    if (next.size() > 10000) {
+      if (errorOut) *errorOut = QStringLiteral("点位数量超过上限 10000");
+      return false;
+    }
+  }
+  if (next.isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("CSV 未解析出任何有效点位");
+    return false;
+  }
+  out = next;
+  return true;
+}
+
+bool parsePointsJson(const QByteArray& json, QVector<PointDef>& out, QString* errorOut)
+{
+  QJsonParseError jerr{};
+  const QJsonDocument doc = QJsonDocument::fromJson(json, &jerr);
+  if (jerr.error != QJsonParseError::NoError || !doc.isArray()) {
+    if (errorOut) *errorOut = QStringLiteral("点位 JSON 解析失败（须为 JSON 数组）");
+    return false;
+  }
+  QVector<PointDef> next;
+  int idx = 0;
+  for (const auto& v : doc.array()) {
+    ++idx;
+    PointDef pt;
+    if (!v.isObject() || !PointDef::fromJson(v.toObject(), pt)) {
+      if (errorOut) *errorOut = QStringLiteral("JSON 第 %1 个点位定义无效").arg(idx);
+      return false;
+    }
+    next.append(pt);
+  }
+  if (next.isEmpty()) {
+    if (errorOut) *errorOut = QStringLiteral("点位数组不能为空");
+    return false;
+  }
+  out = next;
+  return true;
+}
+
+QByteArray exportPointsCsv(const QVector<PointDef>& points)
+{
+  auto esc = [](const QString& s) {
+    QString t = s;
+    if (t.contains(QLatin1Char(',')) || t.contains(QLatin1Char('"')) || t.contains(QLatin1Char('\n'))) {
+      t.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+      return QStringLiteral("\"%1\"").arg(t);
+    }
+    return t;
+  };
+  QStringList lines;
+  lines.append(QStringLiteral("name,function,address,dataType,byteOrder,scale,offset,unit,decimals"));
+  for (const auto& p : points) {
+    lines.append(QStringList{esc(p.name), QString::number(p.functionCode), QString::number(p.address),
+                             esc(p.dataType), esc(p.byteOrder), QString::number(p.scale),
+                             QString::number(p.offset), esc(p.unit), QString::number(p.decimals)}.join(QLatin1Char(',')));
+  }
+  return QByteArray("\xEF\xBB\xBF") + (lines.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8();
+}
+
+bool importPointsFromFile(const QString& pathOrUrl, QVector<PointDef>& out, QString* errorOut)
+{
+  const QString localPath = pathOrUrl.startsWith(QStringLiteral("file:")) ? QUrl(pathOrUrl).toLocalFile() : pathOrUrl;
+  QFile f(localPath);
+  if (!f.open(QIODevice::ReadOnly)) {
+    if (errorOut) *errorOut = QStringLiteral("无法打开点位文件：%1").arg(f.errorString());
+    return false;
+  }
+  const QByteArray raw = f.readAll();
+  f.close();
+  const QString trimmed = QString::fromUtf8(raw).trimmed();
+  if (trimmed.startsWith(QLatin1Char('[')))
+    return parsePointsJson(raw, out, errorOut);
+  return parsePointsCsv(QString::fromUtf8(raw), out, errorOut);
 }
 
 QString DeviceProfileStore::profilesDir()
