@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01: remove startup welcome banner injection from terminal.
  */
 
 #include "UI/Widgets/Terminal.h"
@@ -29,7 +31,6 @@
 
 #include "API/HandlerContext.h"
 #include "Console/Handler.h"
-#include "Console/WelcomeText.h"
 #include "Core/Bus/MessageBus.h"
 #include "Core/Bus/Messages.h"
 #include "Core/Services.h"
@@ -89,7 +90,6 @@ Widgets::Terminal::Terminal(QQuickItem* parent)
   setMipmap(true);
   setOpaquePainting(true);
 
-  loadWelcomeGuide();
   setFont(m_consoleHandler.font());
   connect(&m_consoleHandler, &Console::Handler::fontChanged, this, [this] {
     setFont(m_consoleHandler.font());
@@ -114,8 +114,6 @@ Widgets::Terminal::Terminal(QQuickItem* parent)
   connect(&m_connectionManager, &IO::ConnectionManager::connectedChanged, this, [=, this] {
     if (m_connectionManager.isConnected())
       clear();
-    else if (m_buffer.lines().isEmpty())
-      loadWelcomeGuide();
   });
 
   connect(this, &Widgets::Terminal::visibleChanged, this, [=, this] {
@@ -130,11 +128,6 @@ Widgets::Terminal::Terminal(QQuickItem* parent)
     }
   });
 
-  m_licenseWatch = Core::services().bus.subscribe<Core::Bus::LicenseStateChanged>(
-    this,
-    [this](const std::shared_ptr<const Core::Bus::LicenseStateChanged>&) { loadWelcomeGuide(); });
-
-  connect(&m_translator, &Misc::Translator::languageChanged, this, [this] { loadWelcomeGuide(); });
 
   m_cursorTimer.start(200);
   m_cursorTimer.setTimerType(Qt::PreciseTimer);
@@ -1438,30 +1431,6 @@ void Widgets::Terminal::onThemeChanged()
     m_ansiPalette.resetForeground();
 
   update();
-}
-
-//--------------------------------------------------------------------------------------------------
-// Welcome & help
-//--------------------------------------------------------------------------------------------------
-
-/**
- * @brief Displays the localized welcome guide in the terminal widget, without
- *        modifying the terminal output.
- */
-void Widgets::Terminal::loadWelcomeGuide()
-{
-  clear();
-  setAutoscroll(false);
-  append(Console::welcomeLogo());
-  append(Console::welcomeConsoleText(m_translator.language()));
-  append(Console::commandPaletteTip());
-  setAutoscroll(true);
-
-  const int lines = linesPerPage();
-  if (lines > 0 && height() > 0)
-    setScrollOffsetY(qMax(0, m_buffer.visualBottomRow() - lines + 1));
-
-  m_stateChanged = true;
 }
 
 //--------------------------------------------------------------------------------------------------

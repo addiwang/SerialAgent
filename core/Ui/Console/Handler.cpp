@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01: implement bannerText property for About tab.
  */
 
 #include "Console/Handler.h"
@@ -429,6 +431,12 @@ QString Console::Handler::welcomeConsoleText() const
 {
   SS_ASSERT(m_translator != nullptr, return {});
   return Console::welcomeConsoleText(m_translator->language());
+}
+
+QString Console::Handler::bannerText() const
+{
+  SS_ASSERT(m_translator != nullptr, return {});
+  return Console::welcomeLogo() + Console::welcomeConsoleText(m_translator->language());
 }
 
 /**

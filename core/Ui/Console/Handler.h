@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01: expose combined banner text for About tab.
  */
 
 #pragma once
@@ -122,6 +124,9 @@ class Handler
              NOTIFY languageChanged)
   Q_PROPERTY(QString welcomeConsoleText
              READ welcomeConsoleText
+             NOTIFY welcomeConsoleTextChanged)
+  Q_PROPERTY(QString bannerText
+             READ bannerText
              NOTIFY welcomeConsoleTextChanged)
   Q_PROPERTY(QString currentHistoryString
              READ currentHistoryString
@@ -294,6 +299,7 @@ public:
   [[nodiscard]] QStringList checksumMethods() const;
   [[nodiscard]] QStringList textEncodings() const;
   [[nodiscard]] QString welcomeConsoleText() const;
+  [[nodiscard]] QString bannerText() const;
 
   [[nodiscard]] QFont font() const;
   [[nodiscard]] int fontSize() const;

@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01: remove startup welcome banner injection from terminal.
  */
 
 #pragma once
@@ -30,7 +32,6 @@
 #include <QTimer>
 
 #include "Console/SilentLinkWatch.h"
-#include "Core/Bus/Subscription.h"
 #include "UI/Widgets/Terminal/AnsiPalette.h"
 #include "UI/Widgets/Terminal/AnsiStateMachine.h"
 #include "UI/Widgets/Terminal/TerminalBuffer.h"
@@ -181,7 +182,6 @@ public slots:
 private slots:
   void toggleCursor();
   void onThemeChanged();
-  void loadWelcomeGuide();
   void applyScrollbackLimit();
   void append(const QString& data);
   void appendString(QStringView string);
@@ -277,7 +277,6 @@ private:
   Misc::Translator& m_translator;
   Misc::TimerEvents& m_timerEvents;
   Console::SilentLinkWatch m_silentLinkWatch;
-  Core::Bus::Subscription m_licenseWatch;
 
   QPalette m_palette;
 
