@@ -118,3 +118,5 @@ author: addiwang / Kimi
    - Release 编译 100% 通过，生成 `build/app/SerialAgent.app`（`Contents/MacOS/SerialAgent`、`Contents/Resources/SerialAgent.icns`、plist 名称与图标均为 SerialAgent）。
    - `scripts/license-boundary-check.py --self-test` 通过；`--build-dir build` 通过（985 个唯一 C/C++ 单元：706 个一方编译源全部授予 GPL 权利，40 个第三方 `_deps` 无商业许可，239 个生成文件跳过）。
    - 实机运行 `open build/app/SerialAgent.app` 进程稳定存活，截图确认：窗口标题 `Quick Plot Mode - SerialAgent`、菜单栏应用名 `SerialAgent`、Dock 新波形图标、Console 显示 `SERIAL AGENT` 字标与版权/GPL 说明（无 Pro 推广）、About 显示新图标与 SerialAgent 名称并保留版权/无担保声明、License Agreement 弹出窗口显示离线 GPLv3 全文。测试弹窗已全部关闭，测试过程误打开的系统“关于本机”窗口已关闭。
+
+- **维护者后续微调（2027-01-01）**：About 页产品名显示为 `Serial Agent`（带空格），版本号统一改为 `0.0.1`（CMake `PROJECT_VERSION` 与 `info-gpl3.plist` 同步），版权行明确归属上游 `Copyright © 2020–2026 Serial Studio (Alex Spataru)`；可执行文件与 bundle 名仍为 `SerialAgent`。

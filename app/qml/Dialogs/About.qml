@@ -35,7 +35,7 @@ Widgets.SmartDialog {
   //
   // Custom properties
   //
-  readonly property string appName: "SerialAgent"
+  readonly property string appName: "Serial Agent"
   readonly property int year: new Date().getFullYear()
   readonly property string buildTag: Cpp_AppCommit !== ""
                                      ? Cpp_AppCommit.substring(0, 7)
@@ -128,8 +128,13 @@ Widgets.SmartDialog {
           }
 
           Label {
-            opacity: 0.8
-            text: qsTr("Copyright © %1 %2 · SerialAgent contributors").arg(root.year).arg(Cpp_AppOrganization)
+            opacity: 0.85
+            text: qsTr("Copyright © %1 Vortek DigiTech").arg(root.year)
+          }
+
+          Label {
+            opacity: 0.7
+            text: qsTr("Original copyright © 2020–2026 Serial Studio (Alex Spataru)")
           }
 
           Label {
@@ -250,7 +255,7 @@ Widgets.SmartDialog {
         Layout.fillWidth: true
         wrapMode: Label.WrapAtWordBoundaryOrAnywhere
         font.pixelSize: 11
-        text: qsTr("Copyright (c) 2020–2026 Alex Spataru and SerialAgent contributors. Licensed under GPL-3.0-or-later. This software comes with ABSOLUTELY NO WARRANTY.")
+        text: qsTr("Copyright (c) 2027 Vortek DigiTech. Original copyright (c) 2020–2026 Serial Studio (Alex Spataru). Licensed under GPL-3.0-or-later. This software comes with ABSOLUTELY NO WARRANTY.")
       }
 
       ScrollView {

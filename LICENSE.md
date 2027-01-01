@@ -6,7 +6,7 @@ Full license text: [LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt
 
 Copyright notices from the upstream project are preserved:
 Copyright © 2020–2026 Alex Spataru (<alex@serial-studio.com>) and upstream contributors,
-with modifications Copyright © 2026–2027 SerialAgent contributors.
+SerialAgent modifications Copyright © 2027 Vortek DigiTech.
 
 This document only routes you to the applicable license text; it adds no terms of its own.
 
