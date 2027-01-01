@@ -17,6 +17,8 @@
  * For commercial terms, see LICENSES/LicenseRef-SerialStudio-Commercial.txt.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-SerialStudio-Commercial
+ *
+ * Modified for SerialAgent on 2027-01-01: offline bundled Chinese and English help center.
  */
 
 #pragma once
@@ -24,7 +26,6 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QNetworkAccessManager>
 #include <QObject>
 #include <QUrl>
 #include <QVariantList>
@@ -130,31 +131,24 @@ public slots:
   void setSearchFilter(const QString& filter);
 
 private slots:
-  void fetchVersions();
-  void onVersionsReply();
-  void onManifestReply();
-  void onPageReply();
-  void onPreloadReply();
   void onThemeChanged();
   void applyFilter();
   void fetchPage(int index);
   void preloadAllPages();
 
 private:
-  void applyVersions(const QJsonArray& array);
-  [[nodiscard]] int resolveDefaultVersion() const;
-  [[nodiscard]] QUrl contentUrl(const QString& file) const;
   [[nodiscard]] bool pageMatchesFilter(const QJsonObject& obj) const;
   [[nodiscard]] QVariantMap currentVersion() const;
+  [[nodiscard]] int defaultLanguageIndex() const;
+  [[nodiscard]] QString localFilePath(const QString& file) const;
 
 private:
   bool m_loading;
-  int m_epoch;
   int m_currentIndex;
   int m_versionIndex;
   int m_defaultVersion;
-  int m_pendingPreloads;
 
+  QString m_loadedLangSlug;
   QString m_pendingPageId;
   QString m_searchFilter;
   QString m_pageContent;
@@ -165,7 +159,6 @@ private:
   QVariantList m_filteredPages;
   QHash<QString, QString> m_pageContents;
 
-  QNetworkAccessManager m_nam;
   Misc::ThemeManager* m_theme;
 };
 }  // namespace Misc

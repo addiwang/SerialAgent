@@ -1,0 +1,488 @@
+[
+  {
+    "id": "getting-started",
+    "title": "Serial Agent 快速上手",
+    "section": "基础入门",
+    "file": "Getting-Started.md"
+  },
+  {
+    "id": "concepts",
+    "title": "核心概念",
+    "section": "基础入门",
+    "file": "Concepts.md"
+  },
+  {
+    "id": "project-file-tutorial",
+    "title": "项目文件教程",
+    "section": "基础入门",
+    "file": "Project-File-Tutorial.md"
+  },
+  {
+    "id": "glossary",
+    "title": "术语表",
+    "section": "基础入门",
+    "file": "Glossary.md"
+  },
+  {
+    "id": "windows-installation",
+    "title": "Windows 安装指南",
+    "section": "基础入门",
+    "file": "Windows-Installation.md"
+  },
+  {
+    "id": "linux-installation",
+    "title": "Linux 安装",
+    "section": "基础入门",
+    "file": "Linux-Installation.md"
+  },
+  {
+    "id": "operation-modes",
+    "title": "运行模式",
+    "section": "基础入门",
+    "file": "Operation-Modes.md"
+  },
+  {
+    "id": "data-sources",
+    "title": "设备",
+    "section": "基础入门",
+    "file": "Devices.md"
+  },
+  {
+    "id": "toolbar-reference",
+    "title": "工具栏与按钮参考",
+    "section": "基础入门",
+    "file": "Toolbar-Reference.md"
+  },
+  {
+    "id": "command-palette",
+    "title": "命令面板",
+    "section": "基础入门",
+    "file": "Command-Palette.md"
+  },
+  {
+    "id": "preferences",
+    "title": "首选项",
+    "section": "基础入门",
+    "file": "Preferences.md"
+  },
+  {
+    "id": "project-editor",
+    "title": "项目编辑器",
+    "section": "看板与配置",
+    "file": "Project-Editor.md"
+  },
+  {
+    "id": "identity-model",
+    "title": "数据集标识模型",
+    "section": "看板与配置",
+    "file": "Identity-Model.md"
+  },
+  {
+    "id": "project-lock",
+    "title": "项目锁定",
+    "section": "看板与配置",
+    "file": "Project-Lock.md"
+  },
+  {
+    "id": "operator-deployments",
+    "title": "操作员部署（扩展功能）",
+    "section": "看板与配置",
+    "file": "Operator-Deployments.md"
+  },
+  {
+    "id": "actions",
+    "title": "动作",
+    "section": "看板与配置",
+    "file": "Actions.md"
+  },
+  {
+    "id": "notifications",
+    "title": "通知（扩展功能）",
+    "section": "看板与配置",
+    "file": "Notifications.md"
+  },
+  {
+    "id": "aural-alerts",
+    "title": "声音报警",
+    "section": "看板与配置",
+    "file": "Aural-Alerts.md"
+  },
+  {
+    "id": "widget-reference",
+    "title": "控件参考",
+    "section": "看板与配置",
+    "file": "Widget-Reference.md"
+  },
+  {
+    "id": "plots",
+    "title": "绘图",
+    "section": "看板与配置",
+    "file": "Plots.md"
+  },
+  {
+    "id": "painter-widget",
+    "title": "Canvas 控件（扩展功能）",
+    "section": "看板与配置",
+    "file": "Canvas-Widget.md"
+  },
+  {
+    "id": "output-controls",
+    "title": "输出控件（扩展功能）",
+    "section": "看板与配置",
+    "file": "Output-Controls.md"
+  },
+  {
+    "id": "joysticks",
+    "title": "摇杆（扩展功能）",
+    "section": "看板与配置",
+    "file": "Joysticks.md"
+  },
+  {
+    "id": "derived-values",
+    "title": "派生数值",
+    "section": "脚本与数据处理",
+    "file": "Derived-Values.md"
+  },
+  {
+    "id": "javascript-api",
+    "title": "帧解析器参考",
+    "section": "脚本与数据处理",
+    "file": "Frame-Parser.md"
+  },
+  {
+    "id": "control-script",
+    "title": "控制循环（setup / loop）",
+    "section": "脚本与数据处理",
+    "file": "Control-Loop.md"
+  },
+  {
+    "id": "dataset-transforms",
+    "title": "数据集数值转换",
+    "section": "脚本与数据处理",
+    "file": "Dataset-Transforms.md"
+  },
+  {
+    "id": "dataset-filters",
+    "title": "数据集滤波器（扩展功能）",
+    "section": "脚本与数据处理",
+    "file": "Dataset-Filters.md"
+  },
+  {
+    "id": "data-tables",
+    "title": "变量（扩展功能）",
+    "section": "脚本与数据处理",
+    "file": "Variables.md"
+  },
+  {
+    "id": "serial-studio-sdk",
+    "title": "SDK 参考",
+    "section": "脚本与数据处理",
+    "file": "SerialStudio-SDK.md"
+  },
+  {
+    "id": "console-annotations",
+    "title": "控制台标注",
+    "section": "脚本与数据处理",
+    "file": "Console-Annotations.md"
+  },
+  {
+    "id": "console-automation",
+    "title": "控制台自动化",
+    "section": "脚本与数据处理",
+    "file": "Console-Automation.md"
+  },
+  {
+    "id": "bus-monitor",
+    "title": "总线监视器（扩展功能）",
+    "section": "脚本与数据处理",
+    "file": "Bus-Monitor.md"
+  },
+  {
+    "id": "macros",
+    "title": "宏",
+    "section": "脚本与数据处理",
+    "file": "Macros.md"
+  },
+  {
+    "id": "communication-protocols",
+    "title": "通信协议",
+    "section": "连接与协议",
+    "file": "Communication-Protocols.md"
+  },
+  {
+    "id": "protocol-setup-guides",
+    "title": "协议配置指南",
+    "section": "连接与协议",
+    "file": "Protocol-Setup-Guides.md"
+  },
+  {
+    "id": "auto-generating-projects",
+    "title": "自动生成项目",
+    "section": "连接与协议",
+    "file": "Auto-Generating-Projects.md"
+  },
+  {
+    "id": "device-declarations",
+    "title": "设备声明",
+    "section": "连接与协议",
+    "file": "Device-Declarations.md"
+  },
+  {
+    "id": "mqtt-topics",
+    "title": "MQTT 主题与语义（扩展功能）",
+    "section": "连接与协议",
+    "file": "MQTT-Topics.md"
+  },
+  {
+    "id": "mqtt-publisher",
+    "title": "MQTT 发布器（扩展功能）",
+    "section": "连接与协议",
+    "file": "MQTT-Publisher.md"
+  },
+  {
+    "id": "file-transmission",
+    "title": "文件传输（扩展功能）",
+    "section": "连接与协议",
+    "file": "File-Transmission.md"
+  },
+  {
+    "id": "remote-dashboard",
+    "title": "远程仪表盘",
+    "section": "连接与协议",
+    "file": "Remote-Dashboard.md"
+  },
+  {
+    "id": "drivers-uart",
+    "title": "UART / 串口驱动",
+    "section": "接口与驱动",
+    "file": "Drivers-UART.md"
+  },
+  {
+    "id": "drivers-network",
+    "title": "网络驱动（TCP / UDP / WebSocket / HTTP）",
+    "section": "接口与驱动",
+    "file": "Drivers-Network.md"
+  },
+  {
+    "id": "drivers-bluetooth-le",
+    "title": "低功耗蓝牙驱动",
+    "section": "接口与驱动",
+    "file": "Drivers-Bluetooth-LE.md"
+  },
+  {
+    "id": "drivers-modbus",
+    "title": "Modbus 驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-Modbus.md"
+  },
+  {
+    "id": "drivers-opc-ua",
+    "title": "OPC UA 驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-OPC-UA.md"
+  },
+  {
+    "id": "drivers-s7",
+    "title": "西门子 S7comm 驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-S7.md"
+  },
+  {
+    "id": "drivers-ethernet-ip",
+    "title": "EtherNet/IP 驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-EtherNet-IP.md"
+  },
+  {
+    "id": "drivers-iec-104",
+    "title": "IEC 60870-5-104 驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-IEC-104.md"
+  },
+  {
+    "id": "drivers-can-bus",
+    "title": "CAN 总线驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-CAN-Bus.md"
+  },
+  {
+    "id": "drivers-audio",
+    "title": "音频驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-Audio.md"
+  },
+  {
+    "id": "drivers-usb",
+    "title": "原始 USB 驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-USB.md"
+  },
+  {
+    "id": "drivers-hid",
+    "title": "HID 驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-HID.md"
+  },
+  {
+    "id": "drivers-process-io",
+    "title": "Process I/O 驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-Process-IO.md"
+  },
+  {
+    "id": "drivers-mqtt",
+    "title": "MQTT 订阅驱动（扩展功能）",
+    "section": "接口与驱动",
+    "file": "Drivers-MQTT.md"
+  },
+  {
+    "id": "csv-export",
+    "title": "CSV 导出与回放",
+    "section": "数据与记录",
+    "file": "CSV-Export-Playback.md"
+  },
+  {
+    "id": "mdf4",
+    "title": "MDF4 导出与回放（扩展功能）",
+    "section": "数据与记录",
+    "file": "MDF4.md"
+  },
+  {
+    "id": "session-database",
+    "title": "历史记录（扩展功能）",
+    "section": "数据与记录",
+    "file": "Historian.md"
+  },
+  {
+    "id": "session-reports",
+    "title": "会话报告（扩展功能）",
+    "section": "数据与记录",
+    "file": "Session-Reports.md"
+  },
+  {
+    "id": "influxdb",
+    "title": "InfluxDB 导出（扩展功能）",
+    "section": "数据与记录",
+    "file": "InfluxDB.md"
+  },
+  {
+    "id": "backup-recovery",
+    "title": "备份与恢复",
+    "section": "数据与记录",
+    "file": "Backup-Recovery.md"
+  },
+  {
+    "id": "api-reference",
+    "title": "API 参考",
+    "section": "集成与自动化",
+    "file": "API-Reference.md"
+  },
+  {
+    "id": "command-line-interface",
+    "title": "命令行界面",
+    "section": "集成与自动化",
+    "file": "Command-Line-Interface.md"
+  },
+  {
+    "id": "grpc-server",
+    "title": "gRPC 服务器",
+    "section": "集成与自动化",
+    "file": "gRPC-Server.md"
+  },
+  {
+    "id": "plugin-development",
+    "title": "插件开发",
+    "section": "集成与自动化",
+    "file": "Plugin-Development.md"
+  },
+  {
+    "id": "extensions",
+    "title": "扩展",
+    "section": "集成与自动化",
+    "file": "Extensions.md"
+  },
+  {
+    "id": "widget-extension-development",
+    "title": "控件扩展开发",
+    "section": "集成与自动化",
+    "file": "Widget-Extension-Development.md"
+  },
+  {
+    "id": "ai-assistant",
+    "title": "AI 助手",
+    "section": "集成与自动化",
+    "file": "AI-Assistant.md"
+  },
+  {
+    "id": "data-flow",
+    "title": "SerialAgent 中的数据流",
+    "section": "架构与性能",
+    "file": "Data-Flow.md"
+  },
+  {
+    "id": "data-hotpath",
+    "title": "数据采集流水线",
+    "section": "架构与性能",
+    "file": "Data-Hotpath.md"
+  },
+  {
+    "id": "threading-and-timing",
+    "title": "线程模型与时序保证",
+    "section": "架构与性能",
+    "file": "Threading-and-Timing.md"
+  },
+  {
+    "id": "benchmark",
+    "title": "基准测试对话框",
+    "section": "架构与性能",
+    "file": "Benchmark.md"
+  },
+  {
+    "id": "faq",
+    "title": "常见问题（FAQ）",
+    "section": "排障与问答",
+    "file": "FAQ.md"
+  },
+  {
+    "id": "problem-center",
+    "title": "问题中心",
+    "section": "排障与问答",
+    "file": "Problem-Center.md"
+  },
+  {
+    "id": "troubleshooting",
+    "title": "故障排除",
+    "section": "排障与问答",
+    "file": "Troubleshooting.md"
+  },
+  {
+    "id": "about",
+    "title": "关于 Serial Studio 与 SerialAgent",
+    "section": "关于 Serial Agent",
+    "file": "About.md"
+  },
+  {
+    "id": "use-cases",
+    "title": "SerialAgent 应用场景",
+    "section": "关于 Serial Agent",
+    "file": "Use-Cases.md"
+  },
+  {
+    "id": "comparison",
+    "title": "SerialAgent 与其他工具的对比",
+    "section": "关于 Serial Agent",
+    "file": "Comparison.md"
+  },
+  {
+    "id": "license-agreement",
+    "title": "许可证协议",
+    "section": "许可与隐私",
+    "file": "License-Agreement.md"
+  },
+  {
+    "id": "privacy-policy",
+    "title": "隐私政策",
+    "section": "许可与隐私",
+    "file": "Privacy-Policy.md"
+  }
+]
