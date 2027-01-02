@@ -1488,8 +1488,17 @@ else()
   set(SA_POST_CARGO_SIGN_COMMAND "")
 endif()
 
+set(SA_RUST_BYPRODUCTS
+  ${SA_RUST_DYLIB}
+  ${SA_RUST_LINK_LIB}
+  ${SA_GEAR_DYLIB}
+  ${SA_GEAR_LINK_LIB}
+)
+list(REMOVE_DUPLICATES SA_RUST_BYPRODUCTS)
+
 add_custom_command(
   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/.sa_rust_stamp
+  BYPRODUCTS ${SA_RUST_BYPRODUCTS}
   COMMAND ${SA_CARGO_ENV_CMD}
           ${CARGO_EXECUTABLE} build --release --offline --workspace --manifest-path ${SA_RUST_DIR}/Cargo.toml --target-dir ${SA_RUST_TARGET_DIR}
   ${SA_POST_CARGO_SIGN_COMMAND}
