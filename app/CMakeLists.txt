@@ -1488,6 +1488,18 @@ else()
   set(SA_POST_CARGO_SIGN_COMMAND "")
 endif()
 
+if(WIN32)
+  # Copy shared runtime DLLs once inside the single Rust custom command so parallel Ninja
+  # post-build steps of multiple targets never write to the same destination DLL concurrently.
+  set(SA_POST_CARGO_DEPLOY_COMMAND
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_DYLIB}" "${CMAKE_CURRENT_BINARY_DIR}/sa_protocols.dll"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_GEAR_DYLIB}" "${CMAKE_CURRENT_BINARY_DIR}/sa_gear.dll"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WASMEDGE_RUNTIME_SHARED}" "${CMAKE_CURRENT_BINARY_DIR}/wasmedge.dll"
+  )
+else()
+  set(SA_POST_CARGO_DEPLOY_COMMAND "")
+endif()
+
 set(SA_RUST_BYPRODUCTS
   ${SA_RUST_DYLIB}
   ${SA_RUST_LINK_LIB}
@@ -1502,6 +1514,7 @@ add_custom_command(
   COMMAND ${SA_CARGO_ENV_CMD}
           ${CARGO_EXECUTABLE} build --release --offline --workspace --manifest-path ${SA_RUST_DIR}/Cargo.toml --target-dir ${SA_RUST_TARGET_DIR}
   ${SA_POST_CARGO_SIGN_COMMAND}
+  ${SA_POST_CARGO_DEPLOY_COMMAND}
   COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_CURRENT_BINARY_DIR}/.sa_rust_stamp
   DEPENDS ${SA_RUST_DIR}/Cargo.toml ${SA_RUST_DIR}/src/lib.rs ${SA_RUST_DIR}/src/modbus.rs ${SA_RUST_DIR}/src/serial_frame.rs
           ${SA_RUST_DIR}/gear/Cargo.toml ${SA_RUST_DIR}/gear/build.rs
@@ -1550,12 +1563,7 @@ set(SA_CORE_INCLUDE_DIRS
 
 function(sa_copy_runtime_deps target_name)
   if(WIN32)
-    add_custom_command(TARGET ${target_name} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_DYLIB}" "$<TARGET_FILE_DIR:${target_name}>/sa_protocols.dll"
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_GEAR_DYLIB}" "$<TARGET_FILE_DIR:${target_name}>/sa_gear.dll"
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WASMEDGE_RUNTIME_SHARED}" "$<TARGET_FILE_DIR:${target_name}>/wasmedge.dll"
-      VERBATIM
-    )
+    # Handled once by SA_POST_CARGO_DEPLOY_COMMAND into this binary directory.
   else()
     add_custom_command(TARGET ${target_name} POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_DYLIB}" "$<TARGET_FILE_DIR:${target_name}>/libsa_protocols.dylib"
