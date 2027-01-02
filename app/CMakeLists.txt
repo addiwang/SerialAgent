@@ -1461,32 +1461,43 @@ endif()
 
 
 # SerialAgent M2/M3: pure-Rust protocol & Gear sandbox engines (zero external crates) + workbench
-find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" REQUIRED)
+find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
 find_program(INSTALL_NAME_TOOL_EXECUTABLE install_name_tool)
 find_program(CODESIGN_EXECUTABLE codesign)
 include(${CMAKE_SOURCE_DIR}/cmake/WasmEdgeRuntime.cmake)
 
 set(SA_RUST_DIR "${CMAKE_SOURCE_DIR}/rust")
 set(SA_RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/rust-target")
-set(SA_RUST_LIB "${SA_RUST_TARGET_DIR}/release/libsa_protocols.dylib")
-set(SA_GEAR_LIB "${SA_RUST_TARGET_DIR}/release/libsa_gear.dylib")
+if(WIN32)
+  set(SA_RUST_DYLIB "${SA_RUST_TARGET_DIR}/release/sa_protocols.dll")
+  set(SA_GEAR_DYLIB "${SA_RUST_TARGET_DIR}/release/sa_gear.dll")
+  set(SA_RUST_LINK_LIB "${SA_RUST_TARGET_DIR}/release/sa_protocols.dll.lib")
+  set(SA_GEAR_LINK_LIB "${SA_RUST_TARGET_DIR}/release/sa_gear.dll.lib")
+  set(SA_CARGO_ENV_CMD ${CMAKE_COMMAND} -E env CARGO_NET_OFFLINE=true WASMEDGE_LIB_DIR=${WASMEDGE_LIB_DIR})
+else()
+  set(SA_RUST_DYLIB "${SA_RUST_TARGET_DIR}/release/libsa_protocols.dylib")
+  set(SA_GEAR_DYLIB "${SA_RUST_TARGET_DIR}/release/libsa_gear.dylib")
+  set(SA_RUST_LINK_LIB "${SA_RUST_DYLIB}")
+  set(SA_GEAR_LINK_LIB "${SA_GEAR_DYLIB}")
+  set(SA_CARGO_ENV_CMD ${CMAKE_COMMAND} -E env PATH="$ENV{HOME}/.cargo/bin:$ENV{PATH}" CARGO_NET_OFFLINE=true WASMEDGE_LIB_DIR=${WASMEDGE_LIB_DIR})
+endif()
 
 if(APPLE)
-  set(SA_POST_CARGO_SIGN_COMMAND COMMAND ${CMAKE_COMMAND} -DRUST_LIB=${SA_RUST_LIB} -DGEAR_LIB=${SA_GEAR_LIB} -DINSTALL_NAME_TOOL=${INSTALL_NAME_TOOL_EXECUTABLE} -DCODESIGN=${CODESIGN_EXECUTABLE} -P ${CMAKE_SOURCE_DIR}/cmake/FixRustDylibs.cmake)
+  set(SA_POST_CARGO_SIGN_COMMAND COMMAND ${CMAKE_COMMAND} -DRUST_LIB=${SA_RUST_DYLIB} -DGEAR_LIB=${SA_GEAR_DYLIB} -DINSTALL_NAME_TOOL=${INSTALL_NAME_TOOL_EXECUTABLE} -DCODESIGN=${CODESIGN_EXECUTABLE} -P ${CMAKE_SOURCE_DIR}/cmake/FixRustDylibs.cmake)
 else()
   set(SA_POST_CARGO_SIGN_COMMAND "")
 endif()
 
 add_custom_command(
   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/.sa_rust_stamp
-  COMMAND ${CMAKE_COMMAND} -E env PATH="$ENV{HOME}/.cargo/bin:$ENV{PATH}" CARGO_NET_OFFLINE=true WASMEDGE_LIB_DIR=${WASMEDGE_LIB_DIR}
+  COMMAND ${SA_CARGO_ENV_CMD}
           ${CARGO_EXECUTABLE} build --release --offline --workspace --manifest-path ${SA_RUST_DIR}/Cargo.toml --target-dir ${SA_RUST_TARGET_DIR}
   ${SA_POST_CARGO_SIGN_COMMAND}
   COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_CURRENT_BINARY_DIR}/.sa_rust_stamp
   DEPENDS ${SA_RUST_DIR}/Cargo.toml ${SA_RUST_DIR}/src/lib.rs ${SA_RUST_DIR}/src/modbus.rs ${SA_RUST_DIR}/src/serial_frame.rs
           ${SA_RUST_DIR}/gear/Cargo.toml ${SA_RUST_DIR}/gear/build.rs
           ${SA_RUST_DIR}/gear/src/lib.rs ${SA_RUST_DIR}/gear/src/engine.rs ${SA_RUST_DIR}/gear/src/ffi.rs
-          "${WASMEDGE_DYLIB}"
+          "${WASMEDGE_LINK_LIB}"
   COMMENT "Building SerialAgent Rust protocol & Gear sandbox engines (cdylib)"
   VERBATIM
 )
@@ -1528,36 +1539,52 @@ set(SA_CORE_INCLUDE_DIRS
   ${CMAKE_SOURCE_DIR}/core/Gear
 )
 
+function(sa_copy_runtime_deps target_name)
+  if(WIN32)
+    add_custom_command(TARGET ${target_name} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_DYLIB}" "$<TARGET_FILE_DIR:${target_name}>/sa_protocols.dll"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_GEAR_DYLIB}" "$<TARGET_FILE_DIR:${target_name}>/sa_gear.dll"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WASMEDGE_RUNTIME_SHARED}" "$<TARGET_FILE_DIR:${target_name}>/wasmedge.dll"
+      VERBATIM
+    )
+  else()
+    add_custom_command(TARGET ${target_name} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_DYLIB}" "$<TARGET_FILE_DIR:${target_name}>/libsa_protocols.dylib"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_GEAR_DYLIB}" "$<TARGET_FILE_DIR:${target_name}>/libsa_gear.dylib"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WASMEDGE_RUNTIME_SHARED}" "$<TARGET_FILE_DIR:${target_name}>/libwasmedge.0.1.0.dylib"
+      COMMAND ${CMAKE_COMMAND} -E create_symlink "libwasmedge.0.1.0.dylib" "$<TARGET_FILE_DIR:${target_name}>/libwasmedge.0.dylib"
+      VERBATIM
+    )
+  endif()
+endfunction()
+
 function(sa_link_rust_runtime target_name)
   add_dependencies(${target_name} sa_protocols_rust)
   target_sources(${target_name} PRIVATE ${SA_CORE_SOURCES})
   target_include_directories(${target_name} PRIVATE ${SA_CORE_INCLUDE_DIRS})
-  target_link_libraries(${target_name} PRIVATE ${SA_RUST_LIB} ${SA_GEAR_LIB} "${WASMEDGE_DYLIB}" SerialStudio::Core Qt6::Network Qt6::SerialPort)
-  target_link_options(${target_name} PRIVATE "LINKER:-rpath,@executable_path")
+  target_link_libraries(${target_name} PRIVATE ${SA_RUST_LINK_LIB} ${SA_GEAR_LINK_LIB} "${WASMEDGE_LINK_LIB}" SerialStudio::Core Qt6::Network Qt6::SerialPort)
   if(APPLE)
+    target_link_options(${target_name} PRIVATE "LINKER:-rpath,@executable_path")
     target_link_libraries(${target_name} PRIVATE "-framework Security" "-framework CoreFoundation" "-framework IOKit" iconv)
   endif()
-  add_custom_command(TARGET ${target_name} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_LIB}" "$<TARGET_FILE_DIR:${target_name}>/libsa_protocols.dylib"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_GEAR_LIB}" "$<TARGET_FILE_DIR:${target_name}>/libsa_gear.dylib"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WASMEDGE_LIB_DIR}/libwasmedge.0.1.0.dylib" "$<TARGET_FILE_DIR:${target_name}>/libwasmedge.0.1.0.dylib"
-    COMMAND ${CMAKE_COMMAND} -E create_symlink "libwasmedge.0.1.0.dylib" "$<TARGET_FILE_DIR:${target_name}>/libwasmedge.0.dylib"
-    VERBATIM
-  )
+  sa_copy_runtime_deps(${target_name})
 endfunction()
 
-target_link_libraries(${PROJECT_EXECUTABLE} PRIVATE ${SA_RUST_LIB} ${SA_GEAR_LIB} "${WASMEDGE_DYLIB}")
+target_link_libraries(${PROJECT_EXECUTABLE} PRIVATE ${SA_RUST_LINK_LIB} ${SA_GEAR_LINK_LIB} "${WASMEDGE_LINK_LIB}")
 add_dependencies(${PROJECT_EXECUTABLE} sa_protocols_rust)
 target_sources(${PROJECT_EXECUTABLE} PRIVATE ${SA_CORE_SOURCES})
 target_include_directories(${PROJECT_EXECUTABLE} PRIVATE ${SA_CORE_INCLUDE_DIRS})
-target_link_options(${PROJECT_EXECUTABLE} PRIVATE "LINKER:-rpath,@executable_path")
+if(APPLE)
+  target_link_options(${PROJECT_EXECUTABLE} PRIVATE "LINKER:-rpath,@executable_path")
+endif()
+sa_copy_runtime_deps(${PROJECT_EXECUTABLE})
+if(WIN32)
+  set(SA_WE_LICENSE_DEST "$<TARGET_FILE_DIR:${PROJECT_EXECUTABLE}>/licenses/WasmEdge-Apache-2.0.txt")
+else()
+  set(SA_WE_LICENSE_DEST "$<TARGET_FILE_DIR:${PROJECT_EXECUTABLE}>/../Resources/licenses/WasmEdge-Apache-2.0.txt")
+endif()
 add_custom_command(TARGET ${PROJECT_EXECUTABLE} POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_LIB}" "$<TARGET_FILE_DIR:${PROJECT_EXECUTABLE}>/libsa_protocols.dylib"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_GEAR_LIB}" "$<TARGET_FILE_DIR:${PROJECT_EXECUTABLE}>/libsa_gear.dylib"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WASMEDGE_LIB_DIR}/libwasmedge.0.1.0.dylib" "$<TARGET_FILE_DIR:${PROJECT_EXECUTABLE}>/libwasmedge.0.1.0.dylib"
-  COMMAND ${CMAKE_COMMAND} -E create_symlink "libwasmedge.0.1.0.dylib" "$<TARGET_FILE_DIR:${PROJECT_EXECUTABLE}>/libwasmedge.0.dylib"
-  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${PROJECT_EXECUTABLE}>/../Resources/licenses"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/LICENSES/Apache-2.0.txt" "$<TARGET_FILE_DIR:${PROJECT_EXECUTABLE}>/../Resources/licenses/WasmEdge-Apache-2.0.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/LICENSES/Apache-2.0.txt" "${SA_WE_LICENSE_DEST}"
   VERBATIM
 )
 if(APPLE)

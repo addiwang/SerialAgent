@@ -4,16 +4,65 @@
 #include "SerialFrameCodec.h"
 #include "SerialFfi.h"
 
-#include <iconv.h>
-#include <cerrno>
 #include <QRegularExpression>
+
+#ifdef Q_OS_WIN
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#  include <string>
+#else
+#  include <iconv.h>
+#  include <cerrno>
+#endif
 
 namespace Sa {
 
 namespace {
 
-QByteArray iconvConvert(const QByteArray& input, const char* toEnc, const char* fromEnc, int* replacedCount)
+QByteArray codepageConvert(const QByteArray& input, const char* toEnc, const char* fromEnc, int* replacedCount)
 {
+#ifdef Q_OS_WIN
+  if (replacedCount)
+    *replacedCount = 0;
+  if (input.isEmpty())
+    return {};
+
+  const auto cpFor = [](const char* e) -> UINT {
+    const QString name = QString::fromLatin1(e).toUpper();
+    if (name == QLatin1String("UTF-8") || name == QLatin1String("UTF8"))
+      return CP_UTF8;
+    if (name == QLatin1String("GBK"))
+      return 936;
+    if (name == QLatin1String("GB18030"))
+      return 54936;
+    return 0;
+  };
+
+  const UINT srcCp = cpFor(fromEnc);
+  const UINT dstCp = cpFor(toEnc);
+  if (srcCp == 0 || dstCp == 0)
+    return input;
+
+  const int wLen = MultiByteToWideChar(srcCp, 0, input.constData(), input.size(), nullptr, 0);
+  if (wLen <= 0) {
+    if (replacedCount) *replacedCount = 1;
+    return input;
+  }
+  std::wstring w(static_cast<size_t>(wLen), L'\0');
+  MultiByteToWideChar(srcCp, 0, input.constData(), input.size(), &w[0], wLen);
+
+  BOOL usedDef = FALSE;
+  const int outLen = WideCharToMultiByte(dstCp, 0, w.data(), wLen, nullptr, 0, nullptr, &usedDef);
+  if (outLen <= 0)
+    return input;
+  QByteArray out(outLen, Qt::Uninitialized);
+  WideCharToMultiByte(dstCp, 0, w.data(), wLen, out.data(), outLen, nullptr, &usedDef);
+  if (replacedCount && usedDef)
+    *replacedCount = 1;
+  return out;
+#else
   QByteArray out;
   if (input.isEmpty())
     return out;
@@ -51,6 +100,7 @@ QByteArray iconvConvert(const QByteArray& input, const char* toEnc, const char* 
   iconv_close(cd);
   if (replacedCount) *replacedCount = replaced;
   return out;
+#endif
 }
 
 QString sanitizeControlChars(const QString& s)
@@ -153,7 +203,7 @@ QByteArray encodeTextWithEscapes(const QString& text, const QString& encoding, Q
         part.append(c.unicode() <= 0x7F ? c.toLatin1() : char('?'));
     } else if (enc == QLatin1String("GBK") || enc == QLatin1String("GB18030")) {
       const QByteArray utf8 = plainRun.toUtf8();
-      part = iconvConvert(utf8, enc == QLatin1String("GBK") ? "GBK" : "GB18030", "UTF-8", nullptr);
+      part = codepageConvert(utf8, enc == QLatin1String("GBK") ? "GBK" : "GB18030", "UTF-8", nullptr);
     } else {
       part = plainRun.toUtf8();
     }
@@ -217,7 +267,7 @@ QString decodeBytesForDisplay(const QByteArray& raw, const QString& encoding, bo
     return sanitizeControlChars(s);
   }
   if (enc == QLatin1String("GBK") || enc == QLatin1String("GB18030")) {
-    const QByteArray utf8 = iconvConvert(raw, "UTF-8", enc == QLatin1String("GBK") ? "GBK" : "GB18030", nullptr);
+    const QByteArray utf8 = codepageConvert(raw, "UTF-8", enc == QLatin1String("GBK") ? "GBK" : "GB18030", nullptr);
     return sanitizeControlChars(QString::fromUtf8(utf8));
   }
   return sanitizeControlChars(QString::fromUtf8(raw));
