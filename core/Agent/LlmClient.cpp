@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QUrl>
@@ -57,10 +58,22 @@ void LlmClient::chatCompletion(const QString& baseUrl, const QString& apiKey, co
   body.insert(QStringLiteral("stream"), true);
   body.insert(QStringLiteral("temperature"), 0.3);
 
-  QNetworkRequest req(QUrl(endpointForBase(baseUrl)));
+  const QUrl url(endpointForBase(baseUrl));
+  // Never send loopback LLM traffic (local Ollama / local servers) through system/WPAD proxies;
+  // Windows proxy auto-detect otherwise intercepts 127.0.0.1 requests with 407 responses.
+  const QString host = url.host().toLower();
+  const bool isLoopback = host == QLatin1String("127.0.0.1")
+                          || host == QLatin1String("localhost")
+                          || host == QLatin1String("::1");
+  m_nam.setProxy(isLoopback ? QNetworkProxy(QNetworkProxy::NoProxy)
+                            : QNetworkProxy(QNetworkProxy::DefaultProxy));
+
+  QNetworkRequest req(url);
   req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
   req.setRawHeader("Authorization", ("Bearer " + apiKey).toUtf8());
   req.setRawHeader("Accept", "text/event-stream");
+  // SSE streaming is standard over HTTP/1.1; avoids h2c negotiation against simple local servers.
+  req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
 
   m_reply = m_nam.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
   connect(m_reply, &QNetworkReply::readyRead, this, &LlmClient::onReadyRead);

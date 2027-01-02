@@ -53,14 +53,12 @@ QByteArray codepageConvert(const QByteArray& input, const char* toEnc, const cha
   std::wstring w(static_cast<size_t>(wLen), L'\0');
   MultiByteToWideChar(srcCp, 0, input.constData(), input.size(), &w[0], wLen);
 
-  BOOL usedDef = FALSE;
-  const int outLen = WideCharToMultiByte(dstCp, 0, w.data(), wLen, nullptr, 0, nullptr, &usedDef);
+  // Win32 requires lpDefaultChar/lpUsedDefaultChar to be NULL for UTF-8 and GB18030 (54936).
+  const int outLen = WideCharToMultiByte(dstCp, 0, w.data(), wLen, nullptr, 0, nullptr, nullptr);
   if (outLen <= 0)
     return input;
   QByteArray out(outLen, Qt::Uninitialized);
-  WideCharToMultiByte(dstCp, 0, w.data(), wLen, out.data(), outLen, nullptr, &usedDef);
-  if (replacedCount && usedDef)
-    *replacedCount = 1;
+  WideCharToMultiByte(dstCp, 0, w.data(), wLen, out.data(), outLen, nullptr, nullptr);
   return out;
 #else
   QByteArray out;

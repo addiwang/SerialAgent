@@ -227,9 +227,7 @@ impl ContextBundle {
                 if nr == 1 {
                     WasmEdge_FunctionTypeGetReturns(ft, rets.as_mut_ptr(), 1);
                 }
-                let i64_ty = WasmEdge_ValTypeGenI64();
-                let ok_ty = nr == 1
-                    && wasm_edge_memcmp_val(rets.as_ptr() as *const _, &i64_ty as *const WValType as *const std::ffi::c_void) == 0;
+                let ok_ty = nr == 1 && WasmEdge_ValTypeIsI64(rets[0]);
                 if np != 0 || !ok_ty {
                     WasmEdge_ASTModuleDelete(ast);
                     return Err("导入 extern.epoch_millis 签名不符合 () -> i64".into());
@@ -318,10 +316,6 @@ impl ContextBundle {
         let _ = cost_limit;
         Ok(b)
     }
-}
-
-fn wasm_edge_memcmp_val(a: *const std::ffi::c_void, b: *const std::ffi::c_void) -> i32 {
-    unsafe { memcmp(a, b, 8) }
 }
 
 impl Drop for ContextBundle {

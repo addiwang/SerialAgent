@@ -114,6 +114,7 @@ extern "C" {
 
     pub fn WasmEdge_ValTypeGenI32() -> WValType;
     pub fn WasmEdge_ValTypeGenI64() -> WValType;
+    pub fn WasmEdge_ValTypeIsI64(t: WValType) -> bool;
 
     pub fn WasmEdge_ConfigureCreate() -> *mut ConfCtx;
     pub fn WasmEdge_ConfigureDelete(c: *mut ConfCtx);
@@ -231,5 +232,4 @@ extern "C" {
         i: *const ImportTypeCtx,
     ) -> *const FuncTypeCtx;
 
-    pub fn memcmp(a: *const c_void, b: *const c_void, n: usize) -> i32;
 }
