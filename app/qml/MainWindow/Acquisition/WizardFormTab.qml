@@ -13,16 +13,39 @@ ColumnLayout {
   spacing: 8
 
   property int stageIdx: Cpp_Acquisition.stage
+  property bool autoCollapseChecked: true
+  signal autoCollapseToggled(bool checked)
+  property bool isRawSerial: Cpp_Acquisition.protocol === "serial-232" || Cpp_Acquisition.protocol === "serial-485"
 
-  Label {
+  function protocolComboIndex() {
+    const p = Cpp_Acquisition.protocol
+    return p === "serial-232" ? 0 : p === "serial-485" ? 1 : p === "modbus-rtu" ? 2 : p === "modbus-tcp" ? 3 : 0
+  }
+
+  RowLayout {
     Layout.fillWidth: true
-    text: qsTr("参数表单向导 · 当前：") + Cpp_Acquisition.stageLabel + qsTr("（无 AI 也可完整操作）")
-    font: Cpp_Misc_CommonFonts.customUiFont(1.05, true)
-    wrapMode: Label.WrapAtWordBoundaryOrAnywhere
+    spacing: 6
+    Label {
+      Layout.fillWidth: true
+      Layout.minimumWidth: 80
+      text: qsTr("参数表单向导 · ") + Cpp_Acquisition.stageLabel + qsTr("（无 AI 也可操作）")
+      font: Cpp_Misc_CommonFonts.customUiFont(1.0, true)
+      elide: Label.ElideRight
+    }
+    CheckBox {
+      text: qsTr("采后收起")
+      font.pixelSize: 11
+      checked: autoCollapseChecked
+      onClicked: autoCollapseToggled(checked)
+      ToolTip.text: qsTr("开始采集或打开串口后自动收起左侧参数面板")
+      ToolTip.visible: hovered
+    }
   }
 
   function scrollToStage(s) {
-    const boxes = [ifaceBox, linkBox, Cpp_Acquisition.protocol === "gear" ? gearBox : pointsBox, pointsBox, probeBox]
+    const boxes = isRawSerial
+                  ? [ifaceBox, linkBox, serialSendBox, presetsBox, autoReplyBox]
+                  : [ifaceBox, linkBox, Cpp_Acquisition.protocol === "gear" ? gearBox : pointsBox, pointsBox, probeBox]
     const box = boxes[Math.max(0, Math.min(4, s))]
     const maxY = Math.max(0, formCol.implicitHeight - formFlick.height)
     formFlick.contentY = Math.max(0, Math.min(box.y, maxY))
@@ -71,10 +94,14 @@ ColumnLayout {
           }
 
           ComboBox {
+            objectName: "protocolSelect"
             Layout.fillWidth: true
-            model: ["modbus-rtu", "modbus-tcp", "gear"]
-            currentIndex: Math.max(0, model.indexOf(Cpp_Acquisition.protocol))
-            onActivated: (index) => Cpp_Acquisition.setProtocol(model[index])
+            model: [qsTr("RS-232 串口调试"), qsTr("RS-485 总线调试"), "modbus-rtu", "modbus-tcp"]
+            currentIndex: protocolComboIndex()
+            onActivated: (index) => {
+              const vals = ["serial-232", "serial-485", "modbus-rtu", "modbus-tcp"]
+              Cpp_Acquisition.setProtocol(vals[index])
+            }
           }
         }
       }
@@ -105,6 +132,23 @@ ColumnLayout {
                 if (Cpp_Acquisition.port.length === 0 && ports.length > 0)
                   Cpp_Acquisition.setPort(ports[0])
                 portHint.text = ports.length > 0 ? ports.join(", ") : qsTr("未检测到串口")
+              }
+            }
+            ToolButton {
+              text: "▾"
+              enabled: !Cpp_Acquisition.serialConnected
+              onClicked: { Cpp_Acquisition.refreshSerialPorts(); portPickMenu.open() }
+              Menu {
+                id: portPickMenu
+                y: parent.height
+                Repeater {
+                  model: Cpp_Acquisition.serialPortNames
+                  MenuItem {
+                    property string pName: modelData
+                    text: pName
+                    onTriggered: Cpp_Acquisition.setPort(pName)
+                  }
+                }
               }
             }
           }
@@ -163,6 +207,52 @@ ColumnLayout {
             }
           }
 
+          RowLayout {
+            Layout.fillWidth: true
+            visible: Cpp_Acquisition.transportType === 0
+            spacing: 6
+            Label { text: qsTr("流控") }
+            ComboBox {
+              Layout.fillWidth: true
+              enabled: !Cpp_Acquisition.serialConnected
+              model: ["none", "rtscts", "xonxoff"]
+              currentIndex: Math.max(0, model.indexOf(Cpp_Acquisition.flowControl))
+              onActivated: (i) => Cpp_Acquisition.setFlowControl(model[i])
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            visible: Cpp_Acquisition.transportType === 0
+            spacing: 8
+            CheckBox {
+              text: "RTS"
+              font.pixelSize: 11
+              checked: Cpp_Acquisition.rawConfig.rtsOn
+              onClicked: Cpp_Acquisition.postRtsDtr(checked, Cpp_Acquisition.rawConfig.dtrOn)
+            }
+            CheckBox {
+              text: "DTR"
+              font.pixelSize: 11
+              checked: Cpp_Acquisition.rawConfig.dtrOn
+              onClicked: Cpp_Acquisition.postRtsDtr(Cpp_Acquisition.rawConfig.rtsOn, checked)
+            }
+            Repeater {
+              model: [
+                { n: "CTS", on: Cpp_Acquisition.serialStats.cts },
+                { n: "DSR", on: Cpp_Acquisition.serialStats.dsr },
+                { n: "DCD", on: Cpp_Acquisition.serialStats.dcd },
+                { n: "RI", on: Cpp_Acquisition.serialStats.ri }
+              ]
+              delegate: RowLayout {
+                spacing: 3
+                property var pinInfo: modelData
+                Rectangle { width: 8; height: 8; radius: 4; color: pinInfo.on ? "#2ecc71" : "#8a9096" }
+                Label { text: pinInfo.n; font.pixelSize: 10; opacity: 0.85 }
+              }
+            }
+          }
+
           GridLayout {
             columns: 2
             Layout.fillWidth: true
@@ -185,7 +275,7 @@ ColumnLayout {
           GridLayout {
             columns: 2
             Layout.fillWidth: true
-            visible: Cpp_Acquisition.protocol !== "gear"
+            visible: Cpp_Acquisition.protocol !== "gear" && !isRawSerial
             columnSpacing: 8
             Label { text: qsTr("Modbus 站号") }
             TextField {
@@ -214,7 +304,7 @@ ColumnLayout {
 
           RowLayout {
             Layout.fillWidth: true
-            visible: Cpp_Acquisition.transportType === 0
+            visible: Cpp_Acquisition.transportType === 0 && !isRawSerial
             Label { text: qsTr("帧间间隔(ms, -1自动)") }
             TextField {
               Layout.fillWidth: true
@@ -225,11 +315,529 @@ ColumnLayout {
         }
       }
 
+      // RS-232 / RS-485 Serial assistant panels
+      GroupBox {
+        id: serialSendBox
+        title: qsTr("③ 收发组帧与发送控制")
+        visible: isRawSerial
+        Layout.fillWidth: true
+
+        ColumnLayout {
+          anchors.fill: parent
+          spacing: 6
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            CheckBox {
+              text: qsTr("RX 显示 Hex")
+              font.pixelSize: 11
+              checked: Cpp_Acquisition.rawConfig.rxHex
+              onClicked: Cpp_Acquisition.setRawValue("rxHex", checked)
+            }
+            ComboBox {
+              Layout.preferredWidth: 86
+              implicitHeight: 28
+              model: ["UTF-8", "ASCII", "GBK", "GB18030"]
+              currentIndex: Math.max(0, model.indexOf(Cpp_Acquisition.rawConfig.rxEncoding))
+              onActivated: (i) => Cpp_Acquisition.setRawValue("rxEncoding", model[i])
+            }
+            Label { text: qsTr("切帧ms"); font.pixelSize: 11 }
+            TextField {
+              Layout.fillWidth: true
+              implicitHeight: 28
+              enabled: !Cpp_Acquisition.serialConnected
+              text: String(Cpp_Acquisition.rawConfig.rxFrameGapMs)
+              placeholderText: "-1自动"
+              onEditingFinished: Cpp_Acquisition.setRawValue("rxFrameGapMs", parseInt(text))
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Label { text: qsTr("输入"); font.pixelSize: 11 }
+            ComboBox {
+              Layout.preferredWidth: 76
+              implicitHeight: 28
+              model: ["Hex", qsTr("文本")]
+              currentIndex: Cpp_Acquisition.rawConfig.txInputMode === "text" ? 1 : 0
+              onActivated: (i) => Cpp_Acquisition.setRawValue("txInputMode", i === 1 ? "text" : "hex")
+            }
+            Label { text: qsTr("编码"); font.pixelSize: 11 }
+            ComboBox {
+              Layout.fillWidth: true
+              implicitHeight: 28
+              model: ["UTF-8", "ASCII", "GBK", "GB18030"]
+              currentIndex: Math.max(0, model.indexOf(Cpp_Acquisition.rawConfig.txEncoding))
+              onActivated: (i) => Cpp_Acquisition.setRawValue("txEncoding", model[i])
+            }
+          }
+
+          TextField {
+            id: serialTxInput
+            Layout.fillWidth: true
+            text: ""
+            placeholderText: qsTr("Hex 字节或文本指令（支持 \\xAA、\\r、\\n 转义）")
+            font.family: "Menlo"
+          }
+
+          Label {
+            id: previewLabel
+            Layout.fillWidth: true
+            property string pv: {
+              const rc = Cpp_Acquisition.rawConfig // dependency for live refresh
+              return Cpp_Acquisition.buildFramePreview(serialTxInput.text, bareCheck.checked)
+            }
+            text: pv
+            font.family: "Menlo"
+            font.pixelSize: 10
+            wrapMode: Label.WrapAtWordBoundaryOrAnywhere
+            maximumLineCount: 3
+            elide: Label.ElideRight
+            color: pv.startsWith("格式错误") ? "#e74c3c" : Cpp_ThemeManager.colors["text"]
+          }
+
+          GridLayout {
+            columns: 4
+            Layout.fillWidth: true
+            columnSpacing: 5
+            rowSpacing: 4
+
+            Label { text: qsTr("帧头"); font.pixelSize: 11 }
+            TextField {
+              Layout.fillWidth: true
+              implicitHeight: 26
+              text: Cpp_Acquisition.rawConfig.txHeaderHex
+              placeholderText: "AA 55"
+              onEditingFinished: Cpp_Acquisition.setRawValue("txHeaderHex", text)
+            }
+            Label { text: qsTr("帧尾"); font.pixelSize: 11 }
+            TextField {
+              Layout.fillWidth: true
+              implicitHeight: 26
+              text: Cpp_Acquisition.rawConfig.txTailHex
+              placeholderText: "0D 0A"
+              onEditingFinished: Cpp_Acquisition.setRawValue("txTailHex", text)
+            }
+
+            Label { text: qsTr("校验"); font.pixelSize: 11 }
+            ComboBox {
+              Layout.columnSpan: 3
+              Layout.fillWidth: true
+              implicitHeight: 26
+              model: ["none", "sum8", "xor8", "crc16-modbus", "crc16-ccitt"]
+              currentIndex: Math.max(0, model.indexOf(Cpp_Acquisition.rawConfig.txChecksum))
+              onActivated: (i) => Cpp_Acquisition.setRawValue("txChecksum", model[i])
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            CheckBox {
+              text: qsTr("含帧头算校验")
+              font.pixelSize: 11
+              checked: Cpp_Acquisition.rawConfig.txChecksumIncludeHeader
+              onClicked: Cpp_Acquisition.setRawValue("txChecksumIncludeHeader", checked)
+            }
+            CheckBox {
+              text: qsTr("CRC 高字节在前")
+              font.pixelSize: 11
+              checked: Cpp_Acquisition.rawConfig.txCrcHiFirst
+              onClicked: Cpp_Acquisition.setRawValue("txCrcHiFirst", checked)
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            CheckBox {
+              id: bareCheck
+              text: qsTr("本条裸发")
+              font.pixelSize: 11
+            }
+            Widgets.PushButton {
+              Layout.fillWidth: true
+              text: Cpp_Acquisition.serialConnected ? qsTr("立即发送") : qsTr("（未打开串口）")
+              enabled: Cpp_Acquisition.serialConnected
+              onClicked: Cpp_Acquisition.sendSerialText(serialTxInput.text, bareCheck.checked)
+            }
+            Widgets.PushButton {
+              text: Cpp_Acquisition.serialConnected ? qsTr("关闭串口") : qsTr("打开串口")
+              onClicked: {
+                if (Cpp_Acquisition.serialConnected) Cpp_Acquisition.closeSerialPort()
+                else Cpp_Acquisition.openSerialPort()
+              }
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Label { text: qsTr("定时ms"); font.pixelSize: 11 }
+            TextField {
+              id: rawTimerTf
+              Layout.preferredWidth: 60
+              implicitHeight: 26
+              text: String(Cpp_Acquisition.rawConfig.timerIntervalMs)
+              onEditingFinished: Cpp_Acquisition.setRawValue("timerIntervalMs", parseInt(text))
+            }
+            Label { text: qsTr("次数"); font.pixelSize: 11 }
+            TextField {
+              id: rawCountTf
+              Layout.preferredWidth: 50
+              implicitHeight: 26
+              text: String(Cpp_Acquisition.rawConfig.timerCount)
+              onEditingFinished: Cpp_Acquisition.setRawValue("timerCount", parseInt(text))
+            }
+            Widgets.PushButton {
+              text: Cpp_Acquisition.serialStats.timerActive ? qsTr("停定时") : qsTr("开始定时")
+              enabled: Cpp_Acquisition.serialConnected
+              onClicked: {
+                if (Cpp_Acquisition.serialStats.timerActive)
+                  Cpp_Acquisition.stopSerialTimer()
+                else
+                  Cpp_Acquisition.startSerialTimer(serialTxInput.text, parseInt(rawTimerTf.text) || 1000, parseInt(rawCountTf.text) || 0, bareCheck.checked)
+              }
+            }
+            Label { text: (Cpp_Acquisition.serialStats.timerSentTotal || 0); font.pixelSize: 11; opacity: 0.8 }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Label { text: qsTr("批量间隔ms"); font.pixelSize: 11 }
+            TextField {
+              id: textOfBatchGap
+              Layout.preferredWidth: 62
+              implicitHeight: 26
+              text: String(Cpp_Acquisition.rawConfig.batchGapMs)
+              onEditingFinished: Cpp_Acquisition.setRawValue("batchGapMs", parseInt(text))
+            }
+            Widgets.PushButton {
+              Layout.fillWidth: true
+              text: Cpp_Acquisition.serialStats.batchActive ? qsTr("停止批量发送") : qsTr("批量发送启用项")
+              enabled: Cpp_Acquisition.serialConnected
+              onClicked: {
+                if (Cpp_Acquisition.serialStats.batchActive)
+                  Cpp_Acquisition.stopSerialBatch()
+                else
+                  Cpp_Acquisition.startSerialBatch([], parseInt(textOfBatchGap.text) || 50)
+              }
+            }
+            Label { text: (Cpp_Acquisition.serialStats.batchSentTotal || 0); font.pixelSize: 11; opacity: 0.8 }
+          }
+        }
+      }
+
+      // Fix helper ids reference by using local aliases on root for those fields
+      GroupBox {
+        id: presetsBox
+        title: qsTr("④ 快捷指令库（随设备档案保存）")
+        visible: isRawSerial
+        Layout.fillWidth: true
+
+        ColumnLayout {
+          anchors.fill: parent
+          spacing: 5
+
+          ListView {
+            id: presetsList
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(210, Math.max(46, (Cpp_Acquisition.quickPresets.length || 0) * 66 + 8))
+            clip: true
+            spacing: 4
+            model: Cpp_Acquisition.quickPresets
+
+            delegate: Rectangle {
+              id: pcard
+              property var pData: modelData
+              property int pIdx: index
+              width: presetsList.width
+              implicitHeight: 62
+              radius: 5
+              color: Cpp_ThemeManager.colors["base"]
+              border.color: Cpp_ThemeManager.colors["groupbox_border"]
+
+              ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 4
+                spacing: 3
+
+                RowLayout {
+                  Layout.fillWidth: true
+                  spacing: 4
+                  CheckBox {
+                    checked: pcard.pData.enabled !== false
+                    onClicked: Cpp_Acquisition.updateQuickPreset(pcard.pIdx, "enabled", checked)
+                  }
+                  TextField {
+                    Layout.fillWidth: true
+                    implicitHeight: 24
+                    text: pcard.pData.name || ""
+                    onEditingFinished: Cpp_Acquisition.updateQuickPreset(pcard.pIdx, "name", text)
+                  }
+                  ToolButton {
+                    text: "↑"
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    onClicked: Cpp_Acquisition.moveQuickPreset(pcard.pIdx, Math.max(0, pcard.pIdx - 1))
+                  }
+                  ToolButton {
+                    text: "✕"
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    onClicked: Cpp_Acquisition.removeQuickPreset(pcard.pIdx)
+                  }
+                }
+
+                RowLayout {
+                  Layout.fillWidth: true
+                  spacing: 4
+                  TextField {
+                    Layout.fillWidth: true
+                    implicitHeight: 25
+                    text: pcard.pData.text || ""
+                    placeholderText: pcard.pData.inputMode === "text" ? "AT\\r\\n" : "01 03 00 00"
+                    onEditingFinished: Cpp_Acquisition.updateQuickPreset(pcard.pIdx, "text", text)
+                  }
+                  ComboBox {
+                    Layout.preferredWidth: 64
+                    implicitHeight: 25
+                    model: ["hex", "text"]
+                    currentIndex: pcard.pData.inputMode === "text" ? 1 : 0
+                    onActivated: (i) => Cpp_Acquisition.updateQuickPreset(pcard.pIdx, "inputMode", model[i])
+                  }
+                  Widgets.PushButton {
+                    implicitHeight: 25
+                    text: qsTr("发送")
+                    enabled: Cpp_Acquisition.serialConnected
+                    onClicked: Cpp_Acquisition.sendQuickPreset(pcard.pIdx)
+                  }
+                }
+              }
+            }
+
+            Label {
+              anchors.centerIn: parent
+              visible: Cpp_Acquisition.quickPresets.length === 0
+              text: qsTr("暂无预置指令，点下方「＋添加」")
+              font.pixelSize: 11
+              opacity: 0.6
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Widgets.PushButton { Layout.fillWidth: true; text: qsTr("＋添加"); onClicked: Cpp_Acquisition.addQuickPreset() }
+            Widgets.PushButton { text: qsTr("导入…"); onClicked: importPresetsDialog.open() }
+            Widgets.PushButton { text: qsTr("导出…"); onClicked: exportPresetsDialog.open() }
+          }
+        }
+      }
+
+      GroupBox {
+        id: autoReplyBox
+        title: qsTr("⑤ 自动应答规则（模拟下位机）")
+        visible: isRawSerial
+        Layout.fillWidth: true
+
+        ColumnLayout {
+          anchors.fill: parent
+          spacing: 5
+
+          ListView {
+            id: rulesList
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(210, Math.max(44, (Cpp_Acquisition.autoReplyRules.length || 0) * 66 + 8))
+            clip: true
+            spacing: 4
+            model: Cpp_Acquisition.autoReplyRules
+
+            delegate: Rectangle {
+              id: rcard
+              property var rData: modelData
+              property int rIdx: index
+              width: rulesList.width
+              implicitHeight: 62
+              radius: 5
+              color: Cpp_ThemeManager.colors["base"]
+              border.color: Cpp_ThemeManager.colors["groupbox_border"]
+
+              ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 4
+                spacing: 3
+
+                RowLayout {
+                  Layout.fillWidth: true
+                  spacing: 4
+                  CheckBox {
+                    checked: rcard.rData.enabled !== false
+                    onClicked: Cpp_Acquisition.updateAutoReplyRule(rcard.rIdx, "enabled", checked)
+                  }
+                  ComboBox {
+                    Layout.preferredWidth: 82
+                    implicitHeight: 24
+                    model: ["prefix", "contains", "exact"]
+                    currentIndex: Math.max(0, model.indexOf(rcard.rData.matchType))
+                    onActivated: (i) => Cpp_Acquisition.updateAutoReplyRule(rcard.rIdx, "matchType", model[i])
+                  }
+                  Label { text: qsTr("延时"); font.pixelSize: 10 }
+                  TextField {
+                    Layout.preferredWidth: 48
+                    implicitHeight: 24
+                    text: String(rcard.rData.delayMs || 0)
+                    onEditingFinished: Cpp_Acquisition.updateAutoReplyRule(rcard.rIdx, "delayMs", parseInt(text) || 0)
+                  }
+                  Label { text: qsTr("中%1").arg(rcard.rData.hitCount || 0); font.pixelSize: 10 }
+                  Item { Layout.fillWidth: true }
+                  ToolButton {
+                    text: "✕"
+                    implicitWidth: 22
+                    implicitHeight: 24
+                    onClicked: Cpp_Acquisition.removeAutoReplyRule(rcard.rIdx)
+                  }
+                }
+
+                RowLayout {
+                  Layout.fillWidth: true
+                  spacing: 4
+                  TextField {
+                    Layout.fillWidth: true
+                    implicitHeight: 25
+                    text: rcard.rData.matchHex || ""
+                    placeholderText: qsTr("匹配 hex")
+                    onEditingFinished: Cpp_Acquisition.updateAutoReplyRule(rcard.rIdx, "matchHex", text)
+                  }
+                  TextField {
+                    Layout.fillWidth: true
+                    implicitHeight: 25
+                    text: rcard.rData.replyHex || ""
+                    placeholderText: qsTr("回复 hex")
+                    onEditingFinished: Cpp_Acquisition.updateAutoReplyRule(rcard.rIdx, "replyHex", text)
+                  }
+                  CheckBox {
+                    text: "CRC"
+                    font.pixelSize: 10
+                    checked: rcard.rData.appendCrc16 === true
+                    onClicked: Cpp_Acquisition.updateAutoReplyRule(rcard.rIdx, "appendCrc16", checked)
+                  }
+                }
+              }
+            }
+
+            Label {
+              anchors.centerIn: parent
+              visible: Cpp_Acquisition.autoReplyRules.length === 0
+              text: qsTr("未配置自动应答（电脑可作为模拟下位机）")
+              font.pixelSize: 11
+              opacity: 0.6
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Widgets.PushButton { text: qsTr("＋添加规则"); onClicked: Cpp_Acquisition.addAutoReplyRule() }
+            Widgets.PushButton { text: qsTr("清零命中"); onClicked: Cpp_Acquisition.clearAutoReplyHits() }
+            Item { Layout.fillWidth: true }
+          }
+        }
+      }
+
+      GroupBox {
+        id: rs485Box
+        title: qsTr("⑥ RS-485 专属参数")
+        visible: Cpp_Acquisition.protocol === "serial-485"
+        Layout.fillWidth: true
+
+        ColumnLayout {
+          anchors.fill: parent
+          spacing: 6
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            CheckBox {
+              text: qsTr("本地回显滤除")
+              font.pixelSize: 11
+              enabled: !Cpp_Acquisition.serialConnected
+              checked: Cpp_Acquisition.rawConfig.echoFilterEnabled
+              onClicked: Cpp_Acquisition.setRawValue("echoFilterEnabled", checked)
+            }
+            Label { text: qsTr("窗口ms"); font.pixelSize: 11 }
+            TextField {
+              Layout.preferredWidth: 56
+              implicitHeight: 26
+              enabled: !Cpp_Acquisition.serialConnected
+              text: String(Cpp_Acquisition.rawConfig.echoWindowMs)
+              onEditingFinished: Cpp_Acquisition.setRawValue("echoWindowMs", parseInt(text))
+            }
+            Label { text: qsTr("总线静默ms"); font.pixelSize: 11 }
+            TextField {
+              Layout.preferredWidth: 56
+              implicitHeight: 26
+              enabled: !Cpp_Acquisition.serialConnected
+              text: String(Cpp_Acquisition.rawConfig.minBusIdleMs)
+              onEditingFinished: Cpp_Acquisition.setRawValue("minBusIdleMs", parseInt(text))
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Label { text: qsTr("方向"); font.pixelSize: 11 }
+            ComboBox {
+              Layout.fillWidth: true
+              implicitHeight: 28
+              enabled: !Cpp_Acquisition.serialConnected
+              model: ["auto", "rts"]
+              currentIndex: Cpp_Acquisition.rawConfig.rs485Direction === "rts" ? 1 : 0
+              onActivated: (i) => Cpp_Acquisition.setRawValue("rs485Direction", model[i])
+              ToolTip.text: qsTr("auto=USB-485 硬件自动方向；rts=软件 RTS 控制 DE 方向")
+              ToolTip.visible: hovered
+            }
+            Label { text: qsTr("RTS前/后ms"); font.pixelSize: 11 }
+            TextField {
+              Layout.preferredWidth: 44
+              implicitHeight: 26
+              enabled: !Cpp_Acquisition.serialConnected
+              text: String(Cpp_Acquisition.rawConfig.rtsLeadMs)
+              onEditingFinished: Cpp_Acquisition.setRawValue("rtsLeadMs", parseInt(text))
+            }
+            TextField {
+              Layout.preferredWidth: 44
+              implicitHeight: 26
+              enabled: !Cpp_Acquisition.serialConnected
+              text: String(Cpp_Acquisition.rawConfig.rtsTrailMs)
+              onEditingFinished: Cpp_Acquisition.setRawValue("rtsTrailMs", parseInt(text))
+            }
+          }
+        }
+      }
+
+      FileDialog {
+        id: importPresetsDialog
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["JSON (*.json)"]
+        onAccepted: Cpp_Acquisition.importQuickPresets(selectedFile.toString())
+      }
+      FileDialog {
+        id: exportPresetsDialog
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "json"
+        nameFilters: ["JSON (*.json)"]
+        onAccepted: Cpp_Acquisition.exportQuickPresets(selectedFile.toString())
+      }
+
       // Gear plugin panel
       GroupBox {
         id: gearBox
         title: qsTr("③ Gear 插件（本地沙箱运行）")
-        visible: Cpp_Acquisition.protocol === "gear"
+        visible: false
         Layout.fillWidth: true
 
         ColumnLayout {
@@ -336,7 +944,7 @@ ColumnLayout {
       GroupBox {
         id: pointsBox
         title: qsTr("③ 点位表（只读寄存器/线圈）")
-        visible: Cpp_Acquisition.protocol !== "gear"
+        visible: Cpp_Acquisition.protocol !== "gear" && !isRawSerial
         Layout.fillWidth: true
         ColumnLayout {
           anchors.fill: parent
@@ -456,14 +1064,15 @@ ColumnLayout {
       // ④ Probe action
       GroupBox {
         id: probeBox
-        title: qsTr("④ 只读试采（不写设备）")
+        title: isRawSerial ? qsTr("⑦ 串口试听") : (Cpp_Acquisition.protocol === "gear" ? qsTr("Gear 试采") : qsTr("④ 只读试采（不写设备）"))
         Layout.fillWidth: true
         ColumnLayout {
           anchors.fill: parent
           spacing: 6
           Widgets.PushButton {
             Layout.fillWidth: true
-            text: Cpp_Acquisition.busy ? qsTr("正在试采…") : qsTr("执行一次只读试采")
+            text: isRawSerial ? (Cpp_Acquisition.busy ? qsTr("正在试听…") : qsTr("试听串口 1.2 秒"))
+                             : (Cpp_Acquisition.busy ? qsTr("正在试采…") : qsTr("执行一次只读试采"))
             enabled: !Cpp_Acquisition.busy && !Cpp_Acquisition.acquiring
             onClicked: {
               if (Cpp_IO_Manager.isConnected)

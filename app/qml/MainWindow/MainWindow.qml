@@ -54,6 +54,17 @@ Widgets.SmartWindow {
   property int appLaunchCount: 0
   property bool windowShown: false
   property string documentTitle: ""
+  property int workbenchView: 0
+  property int workbenchRightView: 0
+  property bool workbenchPanelOpen: true
+  property bool workbenchAutoCollapse: true
+  Settings {
+    category: "WorkbenchUI"
+    property alias workbenchView: root.workbenchView
+    property alias workbenchRightView: root.workbenchRightView
+    property alias workbenchPanelOpen: root.workbenchPanelOpen
+    property alias autoCollapseOnAcquire: root.workbenchAutoCollapse
+  }
   property bool toolbarVisible: true
   property bool sawConnection: false
   property bool firstValidFrame: false
@@ -234,6 +245,11 @@ Widgets.SmartWindow {
   // Toolbar functions aliases
   //
   function showConsole() { if (stack.depth > 1) stack.pop() }
+
+  function openWorkbenchProfiles() {
+    if (consoleSetupLoader.item && consoleSetupLoader.item.openLeftView)
+      consoleSetupLoader.item.openLeftView(2, true)
+  }
 
   function showDashboardNow() {
     dashboardLoader.active = true
@@ -567,7 +583,7 @@ Widgets.SmartWindow {
 
         property int titlebarHeight: Cpp_NativeWindow.titlebarHeight(root)
         property int slotHeight: active
-                                 ? titlebarHeight + (root.toolbarBarShown ? 64 + 16 : 0)
+                                 ? titlebarHeight + (root.toolbarBarShown ? (!root.dashboardVisible ? 72 : 64 + 16) : 0)
                                  : 0
 
         Layout.minimumHeight: slotHeight
@@ -593,6 +609,8 @@ Widgets.SmartWindow {
           toolbarEnabled: root.toolbarVisible
           dashboardVisible: root.dashboardVisible
           autoHide: Cpp_UI_Dashboard.autoHideToolbar
+          workbenchActive: !root.dashboardVisible
+          onOpenProfilesRequested: root.openWorkbenchProfiles()
         }
       }
 

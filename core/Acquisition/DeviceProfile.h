@@ -57,9 +57,15 @@ struct DeviceProfile {
   int groupGap          = 16; // Max skipped register addresses allowed inside one Modbus batch
   int interFrameDelayMs = -1; // < 0 = auto (3.5 char time on serial, 0 on TCP)
 
+  QString flowControl = QStringLiteral("none"); // none | rtscts | xonxoff (serial)
+  QVariantMap rawConfig; // serial-232 / serial-485 assistant settings (encoding, framing, 485 options)
+  QVariantList quickPresets; // {id, name, text, inputMode, enabled, bareSend}
+  QVariantList autoReplyRules; // {id, enabled, matchType, matchHex, replyHex, appendCrc16, delayMs}
+
   QVector<PointDef> points;
 
   [[nodiscard]] int effectiveInterFrameDelayMs() const;
+  [[nodiscard]] QVariantMap effectiveRawConfig() const;
   [[nodiscard]] QJsonObject toJson() const;
   static bool fromJson(const QJsonObject& obj, DeviceProfile& out);
   [[nodiscard]] QString validate() const;

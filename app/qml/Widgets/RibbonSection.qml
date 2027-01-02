@@ -21,7 +21,8 @@ import QtQuick.Controls
 RowLayout {
   id: root
 
-  spacing: 4
+  spacing: compactRibbon ? 2 : 4
+  Layout.minimumWidth: compactRibbon ? implicitWidth : 0
   Layout.alignment: Qt.AlignVCenter
 
   //
@@ -59,6 +60,9 @@ RowLayout {
   readonly property bool secondaryToolbar: parentRibbonToolbar
                                            ? parentRibbonToolbar.secondaryToolbar
                                            : false
+  readonly property bool compactRibbon: parentRibbonToolbar
+                                        ? parentRibbonToolbar.compactToolbar === true
+                                        : false
 
   //
   // Color overrides: defaults flip based on `secondaryToolbar`. Call sites
@@ -86,8 +90,8 @@ RowLayout {
   //
   // Width when expanded vs collapsed (for RibbonToolbar math)
   //
-  readonly property real expandedWidth: contentRow.implicitWidth + 4 + (showSeparator ? 1 : 0)
-  readonly property real collapsedWidth: collapsedBtn.implicitWidth + 4 + (showSeparator ? 1 : 0)
+  readonly property real expandedWidth: contentRow.implicitWidth + spacing + (showSeparator ? 1 : 0)
+  readonly property real collapsedWidth: collapsedBtn.implicitWidth + spacing + (showSeparator ? 1 : 0)
 
   //
   // Content row: visible when NOT collapsed
@@ -95,7 +99,7 @@ RowLayout {
   RowLayout {
     id: contentRow
 
-    spacing: 4
+    spacing: root.compactRibbon ? 3 : 4
     visible: !root.collapsed
     Layout.alignment: Qt.AlignVCenter
   }
@@ -107,9 +111,13 @@ RowLayout {
     id: collapsedBtn
 
     Layout.alignment: Qt.AlignVCenter
+    Layout.minimumWidth: implicitWidth
+    Layout.preferredWidth: implicitWidth
     visible: root.collapsed && root.collapsible
-    implicitWidth: collapsedContent.implicitWidth + 16
-    implicitHeight: collapsedContent.implicitHeight + 8
+    leftPadding: root.compactRibbon ? 6 : 8
+    rightPadding: root.compactRibbon ? 6 : 8
+    implicitWidth: collapsedContent.implicitWidth + leftPadding + rightPadding
+    implicitHeight: root.compactRibbon ? 22 : collapsedContent.implicitHeight + 8
     onClicked: sectionPopup.open()
 
     opacity: 1
@@ -174,11 +182,14 @@ RowLayout {
       id: compactCollapsedComponent
 
       RowLayout {
-        spacing: 6
+        spacing: root.compactRibbon ? 4 : 6
 
         Image {
           opacity: 1
-          sourceSize: Qt.size(18, 18)
+          sourceSize: Qt.size(root.compactRibbon ? 14 : 18, root.compactRibbon ? 14 : 18)
+          Layout.preferredWidth: root.compactRibbon ? 14 : 18
+          Layout.preferredHeight: root.compactRibbon ? 14 : 18
+          Layout.minimumWidth: Layout.preferredWidth
           Layout.alignment: Qt.AlignVCenter
           source: Cpp_Misc_IconRegistry.retint(root.collapsedIcon, root.collapsedTextColor)
         }
@@ -186,16 +197,26 @@ RowLayout {
         Label {
           text: root.collapsedText
           color: root.collapsedTextColor
-          font: Cpp_Misc_CommonFonts.uiFont
+          font: root.compactRibbon ? Cpp_Misc_CommonFonts.customUiFont(0.85, false) : Cpp_Misc_CommonFonts.uiFont
+          Layout.minimumWidth: implicitWidth
+          Layout.preferredWidth: implicitWidth
           Layout.alignment: Qt.AlignVCenter
         }
 
         IconButton {
           enabled: false
-          iconSize: 12
+          iconSize: root.compactRibbon ? 10 : 12
+          leftPadding: 0
+          rightPadding: 0
+          topPadding: 0
+          bottomPadding: 0
+          implicitWidth: root.compactRibbon ? 10 : 12
+          implicitHeight: root.compactRibbon ? 12 : 14
           background: Item {}
           icon.source: "qrc:/icons/buttons/dropdown.svg"
           icon.color: root.collapsedTextColor
+          Layout.minimumWidth: root.compactRibbon ? 10 : 12
+          Layout.preferredWidth: root.compactRibbon ? 10 : 12
           Layout.alignment: Qt.AlignVCenter
         }
       }
@@ -356,7 +377,7 @@ RowLayout {
   Rectangle {
     width: 1
     Layout.fillHeight: true
-    Layout.maximumHeight: 64
+    Layout.maximumHeight: root.compactRibbon ? 16 : 64
     color: root.separatorColor
     visible: root.showSeparator
     Layout.alignment: Qt.AlignVCenter

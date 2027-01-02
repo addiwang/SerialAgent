@@ -13,6 +13,7 @@ ColumnLayout {
   spacing: 8
 
   property string notice: ""
+  signal profileLoaded()
 
   FileDialog {
     id: importGearDialog
@@ -106,8 +107,10 @@ ColumnLayout {
           Widgets.PushButton {
             text: qsTr("加载到向导")
             onClicked: {
-              if (Cpp_Acquisition.loadProfileById(modelData.id))
+              if (Cpp_Acquisition.loadProfileById(modelData.id)) {
                 root.notice = qsTr("已加载档案：%1").arg(modelData.name)
+                root.profileLoaded()
+              }
             }
           }
           Widgets.PushButton {
@@ -122,6 +125,7 @@ ColumnLayout {
   }
 
   GroupBox {
+    visible: false
     Layout.fillWidth: true
     title: qsTr("本地 Gear 库（多版本缓存 / 可切换回滚）")
     Layout.fillHeight: true

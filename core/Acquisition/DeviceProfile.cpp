@@ -7,6 +7,7 @@
  */
 
 #include "DeviceProfile.h"
+#include "SerialFrameCodec.h"
 
 #include <cmath>
 #include <cstring>
@@ -121,6 +122,13 @@ QJsonObject DeviceProfile::toJson() const
   o.insert(QStringLiteral("gearPollWritesSerial"), gearPollWritesSerial);
   o.insert(QStringLiteral("groupGap"), groupGap);
   o.insert(QStringLiteral("interFrameDelayMs"), interFrameDelayMs);
+  o.insert(QStringLiteral("flowControl"), flowControl);
+  o.insert(QStringLiteral("rawConfig"), QJsonObject::fromVariantMap(rawConfig));
+  QJsonArray qp, ar;
+  for (const auto& v : quickPresets) qp.append(QJsonObject::fromVariantMap(v.toMap()));
+  for (const auto& v : autoReplyRules) ar.append(QJsonObject::fromVariantMap(v.toMap()));
+  o.insert(QStringLiteral("quickPresets"), qp);
+  o.insert(QStringLiteral("autoReplyRules"), ar);
   QJsonArray arr;
   for (const auto& pt : points)
     arr.append(pt.toJson());
@@ -155,6 +163,14 @@ bool DeviceProfile::fromJson(const QJsonObject& o, DeviceProfile& out)
   p.gearPollWritesSerial = o.value(QStringLiteral("gearPollWritesSerial")).toBool(false);
   p.groupGap      = o.value(QStringLiteral("groupGap")).toInt(16);
   p.interFrameDelayMs = o.value(QStringLiteral("interFrameDelayMs")).toInt(-1);
+  p.flowControl   = o.value(QStringLiteral("flowControl")).toString(QStringLiteral("none"));
+  p.rawConfig     = o.value(QStringLiteral("rawConfig")).toObject().toVariantMap();
+  p.quickPresets.clear();
+  for (const auto& v : o.value(QStringLiteral("quickPresets")).toArray())
+    p.quickPresets.append(v.toObject().toVariantMap());
+  p.autoReplyRules.clear();
+  for (const auto& v : o.value(QStringLiteral("autoReplyRules")).toArray())
+    p.autoReplyRules.append(v.toObject().toVariantMap());
   p.points.clear();
   const auto arr = o.value(QStringLiteral("points")).toArray();
   for (const auto& v : arr) {
@@ -166,6 +182,35 @@ bool DeviceProfile::fromJson(const QJsonObject& o, DeviceProfile& out)
     return false;
   out = p;
   return true;
+}
+
+QVariantMap DeviceProfile::effectiveRawConfig() const
+{
+  QVariantMap m;
+  m.insert(QStringLiteral("rxHex"), true);
+  m.insert(QStringLiteral("rxEncoding"), QStringLiteral("UTF-8"));
+  m.insert(QStringLiteral("rxFrameGapMs"), -1);
+  m.insert(QStringLiteral("txInputMode"), QStringLiteral("hex"));
+  m.insert(QStringLiteral("txEncoding"), QStringLiteral("UTF-8"));
+  m.insert(QStringLiteral("txHeaderHex"), QString());
+  m.insert(QStringLiteral("txTailHex"), QString());
+  m.insert(QStringLiteral("txChecksum"), QStringLiteral("none"));
+  m.insert(QStringLiteral("txChecksumIncludeHeader"), true);
+  m.insert(QStringLiteral("txCrcHiFirst"), false);
+  m.insert(QStringLiteral("timerIntervalMs"), 1000);
+  m.insert(QStringLiteral("timerCount"), 0);
+  m.insert(QStringLiteral("batchGapMs"), 50);
+  m.insert(QStringLiteral("echoFilterEnabled"), protocol == QLatin1String("serial-485"));
+  m.insert(QStringLiteral("echoWindowMs"), 50);
+  m.insert(QStringLiteral("minBusIdleMs"), -1);
+  m.insert(QStringLiteral("rs485Direction"), QStringLiteral("auto"));
+  m.insert(QStringLiteral("rtsLeadMs"), 2);
+  m.insert(QStringLiteral("rtsTrailMs"), 2);
+  m.insert(QStringLiteral("rtsOn"), false);
+  m.insert(QStringLiteral("dtrOn"), false);
+  for (auto it = rawConfig.begin(); it != rawConfig.end(); ++it)
+    m.insert(it.key(), it.value());
+  return m;
 }
 
 int DeviceProfile::effectiveInterFrameDelayMs() const
@@ -181,7 +226,8 @@ QString DeviceProfile::validate() const
 {
   if (transport != QLatin1String("serial") && transport != QLatin1String("tcp"))
     return QStringLiteral("不支持的物理连接类型: %1").arg(transport);
-  if (transport == QLatin1String("serial") && port.trimmed().isEmpty() && protocol != QLatin1String("gear"))
+  if (transport == QLatin1String("serial") && port.trimmed().isEmpty()
+      && protocol != QLatin1String("gear"))
     return QStringLiteral("请选择串口设备");
   if (transport == QLatin1String("tcp") && host.trimmed().isEmpty() && protocol != QLatin1String("gear"))
     return QStringLiteral("请填写 TCP 主机地址");
@@ -197,6 +243,32 @@ QString DeviceProfile::validate() const
     return QStringLiteral("帧间延迟须在 -1（自动）到 5000 ms 之间");
   if (pollIntervalMs < 100)
     return QStringLiteral("采集周期不能小于 100 ms");
+
+  if (protocol == QLatin1String("serial-232") || protocol == QLatin1String("serial-485")) {
+    if (transport != QLatin1String("serial") || port.trimmed().isEmpty())
+      return QStringLiteral("串口透传模式需要选择串口设备（transport 须为 serial）");
+    if (flowControl != QLatin1String("none") && flowControl != QLatin1String("rtscts") && flowControl != QLatin1String("xonxoff"))
+      return QStringLiteral("不支持的流控方式：%1").arg(flowControl);
+    const QVariantMap rc = effectiveRawConfig();
+    QByteArray tmp;
+    QString hexErr;
+    if (!parseHexInput(rc.value(QStringLiteral("txHeaderHex")).toString(), tmp, &hexErr))
+      return QStringLiteral("组帧帧头 hex 无效：%1").arg(hexErr);
+    if (!parseHexInput(rc.value(QStringLiteral("txTailHex")).toString(), tmp, &hexErr))
+      return QStringLiteral("组帧帧尾 hex 无效：%1").arg(hexErr);
+    const int ck = checksumTypeFromName(rc.value(QStringLiteral("txChecksum")).toString());
+    const QString ckName = rc.value(QStringLiteral("txChecksum")).toString();
+    if (checksumTypeName(ck) != ckName)
+      return QStringLiteral("未知组帧校验类型：%1").arg(ckName);
+    const int gap = rc.value(QStringLiteral("rxFrameGapMs")).toInt();
+    if (gap < -1 || gap > 2000)
+      return QStringLiteral("静默切帧间隔须在 -1（自动）、0（流式）或 1–2000 ms 之间");
+    if (rc.value(QStringLiteral("timerIntervalMs")).toInt() < 10)
+      return QStringLiteral("定时发送周期不能小于 10 ms");
+    if (rc.value(QStringLiteral("batchGapMs")).toInt() < 0)
+      return QStringLiteral("批量发送间隔不能为负数");
+    return QString();
+  }
 
   if (protocol == QLatin1String("gear")) {
     if (gearId.trimmed().isEmpty())
@@ -654,7 +726,43 @@ QVector<DeviceProfile> DeviceProfileStore::builtinTemplates()
   demo.points = {p1, p2};
   list.append(demo);
 
-  return list;
+    DeviceProfile s232;
+  s232.id = QStringLiteral("builtin.serial.rs232");
+  s232.name = QStringLiteral("通用 RS-232 调试 (9600 8N1)");
+  s232.transport = QStringLiteral("serial");
+  s232.protocol = QStringLiteral("serial-232");
+  s232.baudRate = 9600;
+  s232.rs485HalfDuplex = false;
+  s232.flowControl = QStringLiteral("none");
+  s232.rawConfig.insert(QStringLiteral("txInputMode"), QStringLiteral("text"));
+  QVariantMap sp1;
+  sp1.insert(QStringLiteral("id"), QStringLiteral("p-at"));
+  sp1.insert(QStringLiteral("name"), QStringLiteral("AT 测试指令"));
+  sp1.insert(QStringLiteral("text"), QStringLiteral("AT\r\n"));
+  sp1.insert(QStringLiteral("inputMode"), QStringLiteral("text"));
+  sp1.insert(QStringLiteral("enabled"), true);
+  s232.quickPresets.append(sp1);
+  list.append(s232);
+
+  DeviceProfile s485;
+  s485.id = QStringLiteral("builtin.serial.rs485");
+  s485.name = QStringLiteral("通用 RS-485 半双工透传 (9600 8N1 滤回显)");
+  s485.transport = QStringLiteral("serial");
+  s485.protocol = QStringLiteral("serial-485");
+  s485.baudRate = 9600;
+  s485.rs485HalfDuplex = true;
+  s485.flowControl = QStringLiteral("none");
+  s485.rawConfig.insert(QStringLiteral("echoFilterEnabled"), true);
+  QVariantMap hp;
+  hp.insert(QStringLiteral("id"), QStringLiteral("p-frame"));
+  hp.insert(QStringLiteral("name"), QStringLiteral("示例读指令（自动补 CRC16）"));
+  hp.insert(QStringLiteral("text"), QStringLiteral("01 03 00 00 00 01"));
+  hp.insert(QStringLiteral("inputMode"), QStringLiteral("hex"));
+  hp.insert(QStringLiteral("enabled"), true);
+  s485.quickPresets.append(hp);
+  s485.rawConfig.insert(QStringLiteral("txChecksum"), QStringLiteral("crc16-modbus"));
+  list.append(s485);
+return list;
 }
 
 QVariantList DeviceProfileStore::listProfiles()

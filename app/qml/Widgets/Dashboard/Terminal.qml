@@ -37,11 +37,14 @@ Item {
   //
   component RibbonButton: Widgets.IconButton {
     flat: true
-    leftPadding: 8
-    rightPadding: 8
-    implicitHeight: 32
+    leftPadding: root.compactToolbar ? 4 : 8
+    rightPadding: root.compactToolbar ? 4 : 8
+    implicitHeight: root.compactToolbar ? 22 : 32
+    iconSize: root.compactToolbar ? 13 : 18
+    font: Cpp_Misc_CommonFonts.customUiFont(root.compactToolbar ? 0.82 : 1.0, false)
     icon.color: "transparent"
     Layout.alignment: Qt.AlignVCenter
+    Layout.minimumWidth: implicitContentWidth + leftPadding + rightPadding
     Layout.preferredWidth: implicitContentWidth + leftPadding + rightPadding
   }
 
@@ -89,6 +92,8 @@ Item {
   // Custom properties
   //
   property bool minimal: true
+  property bool compactToolbar: false
+  property bool flexibleWidth: false
   property int minimumRows: 24
   property bool searchOpen: false
   property int minimumColumns: 80
@@ -256,7 +261,7 @@ Item {
     Rectangle {
       id: consoleToolbar
 
-      implicitHeight: 48
+      implicitHeight: root.compactToolbar ? 30 : 48
       Layout.fillWidth: true
       color: Cpp_ThemeManager.colors["window_toolbar_background"]
 
@@ -273,8 +278,10 @@ Item {
       //
       Widgets.RibbonToolbar {
         anchors.fill: parent
-        anchors.rightMargin: 8
+        anchors.rightMargin: root.compactToolbar ? 4 : 8
         secondaryToolbar: true
+        compactToolbar: root.compactToolbar
+        sectionSpacing: root.compactToolbar ? 2 : 4
         fadeColor: Cpp_ThemeManager.colors["window_toolbar_background"]
 
         //
@@ -614,10 +621,10 @@ Item {
       Layout.fillWidth: true
       Layout.fillHeight: true
       ansiColors: Cpp_Console_Handler.ansiColors
-      Layout.topMargin: consoleToolbar.visible ? 4 : 8
+      Layout.topMargin: consoleToolbar.visible ? (root.compactToolbar ? 2 : 4) : 8
       vt100emulation: Cpp_Console_Handler.vt100Emulation
       Layout.minimumHeight: root.minimal ? 0 : root.consoleMinimumHeight
-      Layout.minimumWidth: root.minimal ? 0 : Cpp_Console_Handler.defaultCharWidth * root.minimumColumns
+      Layout.minimumWidth: (root.minimal || root.flexibleWidth) ? 0 : Cpp_Console_Handler.defaultCharWidth * root.minimumColumns
 
       Rectangle {
         border.width: 1

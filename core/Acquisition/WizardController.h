@@ -17,12 +17,16 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QByteArray>
+#include <QTimer>
 
 #include "DeviceProfile.h"
 
 class QFile;
 
 namespace Sa {
+
+class SerialRawSession;
 
 class WizardController : public QObject {
   Q_OBJECT
@@ -67,6 +71,14 @@ class WizardController : public QObject {
   Q_PROPERTY(int groupGap READ groupGap WRITE setGroupGap NOTIFY profileChanged)
   Q_PROPERTY(int interFrameDelayMs READ interFrameDelayMs WRITE setInterFrameDelayMs NOTIFY profileChanged)
   Q_PROPERTY(bool gearPollWritesSerial READ gearPollWritesSerial WRITE setGearPollWritesSerial NOTIFY profileChanged)
+  Q_PROPERTY(QString profileName READ profileName NOTIFY profileChanged)
+  Q_PROPERTY(QString flowControl READ flowControl WRITE setFlowControl NOTIFY profileChanged)
+  Q_PROPERTY(QVariantMap rawConfig READ rawConfig NOTIFY profileChanged)
+  Q_PROPERTY(QVariantList quickPresets READ quickPresets NOTIFY quickPresetsChanged)
+  Q_PROPERTY(QVariantList autoReplyRules READ autoReplyRules NOTIFY autoReplyRulesChanged)
+  Q_PROPERTY(bool serialConnected READ serialConnected NOTIFY serialStateChanged)
+  Q_PROPERTY(QVariantMap serialStats READ serialStats NOTIFY serialStatsChanged)
+  Q_PROPERTY(QStringList serialPortNames READ serialPortNames NOTIFY serialPortsChanged)
 
 public:
   static WizardController& instance();
@@ -111,6 +123,14 @@ public:
   int groupGap() const { return m_profile.groupGap; }
   int interFrameDelayMs() const { return m_profile.interFrameDelayMs; }
   bool gearPollWritesSerial() const { return m_profile.gearPollWritesSerial; }
+  QString profileName() const { return m_profile.name; }
+  QString flowControl() const { return m_profile.flowControl; }
+  QVariantMap rawConfig() const { return m_profile.effectiveRawConfig(); }
+  QVariantList quickPresets() const { return m_profile.quickPresets; }
+  QVariantList autoReplyRules() const { return m_profile.autoReplyRules; }
+  bool serialConnected() const { return m_serialConnected; }
+  QVariantMap serialStats() const { return m_serialStats; }
+  QStringList serialPortNames() const { return m_serialPortNames; }
 
   Q_INVOKABLE void setTransportType(int t);
   Q_INVOKABLE void setPort(const QString& v);
@@ -140,6 +160,34 @@ public:
   Q_INVOKABLE void replayGearHex(const QString& hexText);
   Q_INVOKABLE bool importPointsFile(const QString& pathOrUrl);
   Q_INVOKABLE bool exportPointsToFile(const QString& pathOrUrl);
+
+  Q_INVOKABLE void setFlowControl(const QString& v);
+  Q_INVOKABLE bool setRawValue(const QString& key, const QVariant& value);
+  Q_INVOKABLE void refreshSerialPorts();
+  Q_INVOKABLE void addQuickPreset();
+  Q_INVOKABLE bool updateQuickPreset(int index, const QString& key, const QVariant& value);
+  Q_INVOKABLE bool removeQuickPreset(int index);
+  Q_INVOKABLE bool moveQuickPreset(int from, int to);
+  Q_INVOKABLE bool importQuickPresets(const QString& pathOrUrl);
+  Q_INVOKABLE bool exportQuickPresets(const QString& pathOrUrl);
+  Q_INVOKABLE void sendQuickPreset(int index);
+  Q_INVOKABLE void startBatchPresets(const QVariantList& indices);
+  Q_INVOKABLE void addAutoReplyRule();
+  Q_INVOKABLE bool updateAutoReplyRule(int index, const QString& key, const QVariant& value);
+  Q_INVOKABLE bool removeAutoReplyRule(int index);
+  Q_INVOKABLE void clearAutoReplyHits();
+  Q_INVOKABLE void openSerialPort();
+  Q_INVOKABLE void closeSerialPort();
+  Q_INVOKABLE void postRtsDtr(bool rtsOn, bool dtrOn);
+  Q_INVOKABLE QString buildFramePreview(const QString& input, bool bareSend);
+  Q_INVOKABLE bool sendSerialText(const QString& input, bool bareSend);
+  Q_INVOKABLE void startSerialTimer(const QString& input, int intervalMs, int count, bool bareSend);
+  Q_INVOKABLE void stopSerialTimer();
+  Q_INVOKABLE void startSerialBatch(const QVariantList& indices, int gapMs);
+  Q_INVOKABLE void stopSerialBatch();
+  Q_INVOKABLE bool saveSerialRawBin(const QString& pathOrUrl, bool includeTx);
+  Q_INVOKABLE bool exportSerialLogText(const QString& pathOrUrl);
+  Q_INVOKABLE QString recentSerialHexForAi() const;
 
   Q_INVOKABLE void nextStage();
   Q_INVOKABLE void prevStage();
@@ -183,6 +231,17 @@ signals:
   void csvLoggingChanged();
   void gearLibraryChanged();
   void gearTraceChanged();
+  void serialStateChanged();
+  void serialStatsChanged();
+  void serialPortsChanged();
+  void quickPresetsChanged();
+  void autoReplyRulesChanged();
+
+  void internalSerialOpened(bool ok, const QString& message);
+  void internalSerialClosed(const QString& message);
+  void internalSerialRx(const QByteArray& frame);
+  void internalSerialTx(const QByteArray& bytes, const QString& tag);
+  void internalSerialStats(const QVariantMap& stats);
 
   // Queued worker -> main thread Gear result updates
   void internalGearUpdate(bool hasSamples, const QVariantList& samples, const QVariantMap& trace, const QString& status);
@@ -212,6 +271,22 @@ private:
   void closeCsvLog();
   void runGearAcquisitionThread(const DeviceProfile& prof);
   void clearGearRows();
+  std::shared_ptr<SerialRawSession> m_serialSession;
+  void teardownSerialSession();
+  QByteArray buildSerialFrameBytes(const QString& input, bool bareSend, QString* errorOut) const;
+  void queueSerialConsoleLine(const QString& line);
+  void flushSerialConsoleLines();
+  void handleSerialFrameRecord(const QByteArray& bytes, bool isTx, const QString& tag);
+
+  QTimer* m_serialFlushTimer = nullptr;
+  QStringList m_pendingConsoleLines;
+  QStringList m_serialLogLines;
+  QByteArray m_serialRxRaw;
+  QByteArray m_serialAllRaw;
+  QVariantList m_serialRecentFrames;
+  QVariantMap m_serialStats;
+  QStringList m_serialPortNames;
+  bool m_serialConnected = false;
 
 private:
   DeviceProfile m_profile;

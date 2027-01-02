@@ -39,6 +39,8 @@ Rectangle {
   property bool autoHide: false
   property bool toolbarEnabled: true
   property bool dashboardVisible: false
+  property bool workbenchActive: false
+  signal openProfilesRequested()
   readonly property bool dashboardMode: !showContent && dashboardVisible
   readonly property bool showContent: toolbarEnabled && !(autoHide && dashboardVisible)
 
@@ -56,7 +58,7 @@ Rectangle {
   //
   // Animated toolbar content height
   //
-  property int toolbarContentHeight: showContent ? 64 + 16 : 0
+  property int toolbarContentHeight: showContent ? (workbenchActive ? 72 : 80) : 0
   Behavior on toolbarContentHeight {
     NumberAnimation {
       duration: 250
@@ -205,7 +207,7 @@ Rectangle {
   Widgets.CommandToolbar {
     id: _commandToolbar
 
-    visible: opacity > 0
+    visible: opacity > 0 && root.showContent && !root.workbenchActive
     enabled: root.showContent
     opacity: root.showContent ? 1 : 0
 
@@ -228,6 +230,186 @@ Rectangle {
 
     model: _tbModel
     surface: "main-toolbar"
+  }
+
+
+  function runAppCmd(cmdId) {
+    const entry = _tbModel.binding(cmdId)
+    if (entry && entry.run)
+      entry.run()
+  }
+
+  component WorkbenchBtn: Widgets.ToolbarButton {
+    property string iconRef: ""
+    property string tipText: ""
+    toolbarButton: true
+    horizontalLayout: false
+    iconSize: 26
+    icon.source: iconRef.length > 0 ? Cpp_Misc_IconRegistry.iconByIdOn("strip", iconRef, iconSize) : ""
+    font: Cpp_Misc_CommonFonts.customUiFont(0.85, false)
+    maxButtonWidth: 108
+    implicitHeight: 64
+    Layout.alignment: Qt.AlignVCenter
+    ToolTip.text: tipText
+    ToolTip.visible: tipText.length > 0 && _hoverHandler.hovered
+    HoverHandler { id: _hoverHandler }
+  }
+
+  // Workbench icon toolbar using original Serial Studio ToolbarButton style & colors
+  RowLayout {
+    id: t1Bar
+    visible: root.workbenchActive && root.showContent
+    anchors.left: parent.left
+    anchors.leftMargin: 8
+    anchors.right: connectSection.left
+    anchors.rightMargin: 8
+    anchors.top: parent.top
+    anchors.topMargin: root.titlebarHeight
+    height: 72
+    spacing: 4
+
+    // Panel switchers in top bar: 参数表单 / AI 助手 / 设备档案
+    WorkbenchBtn {
+      text: qsTr("参数表单")
+      iconRef: "commands/project-setup"
+      tipText: qsTr("显示参数表单；再次点击收起左侧面板")
+      checked: mainWindow.workbenchPanelOpen && mainWindow.workbenchView === 0
+      onClicked: {
+        if (mainWindow.workbenchPanelOpen && mainWindow.workbenchView === 0)
+          mainWindow.workbenchPanelOpen = false
+        else {
+          mainWindow.workbenchView = 0
+          mainWindow.workbenchPanelOpen = true
+        }
+      }
+    }
+    WorkbenchBtn {
+      text: qsTr("AI 助手")
+      iconRef: "commands/ai"
+      tipText: qsTr("切换到 AI 助手面板；再次点击收起")
+      checked: mainWindow.workbenchPanelOpen && mainWindow.workbenchView === 1
+      onClicked: {
+        if (mainWindow.workbenchPanelOpen && mainWindow.workbenchView === 1)
+          mainWindow.workbenchPanelOpen = false
+        else {
+          mainWindow.workbenchView = 1
+          mainWindow.workbenchPanelOpen = true
+        }
+      }
+    }
+    WorkbenchBtn {
+      text: qsTr("设备档案")
+      iconRef: "panes/details"
+      tipText: qsTr("切换到设备档案库；再次点击收起")
+      checked: mainWindow.workbenchPanelOpen && mainWindow.workbenchView === 2
+      onClicked: {
+        if (mainWindow.workbenchPanelOpen && mainWindow.workbenchView === 2)
+          mainWindow.workbenchPanelOpen = false
+        else {
+          mainWindow.workbenchView = 2
+          mainWindow.workbenchPanelOpen = true
+        }
+      }
+    }
+
+    Rectangle {
+      width: 1
+      Layout.preferredHeight: 36
+      Layout.leftMargin: 4
+      Layout.rightMargin: 4
+      Layout.alignment: Qt.AlignVCenter
+      color: Cpp_ThemeManager.colors["toolbar_border"]
+      opacity: 0.6
+    }
+
+    // Right workbench view switchers: 调试台 / 数值表 / 实时曲线 (indices 0 / 1 / 2)
+    WorkbenchBtn {
+      text: qsTr("调试台")
+      iconRef: "widgets/terminal"
+      tipText: qsTr("右侧切换到调试台（报文收发、日志与串口调试工具）")
+      checked: mainWindow.workbenchRightView === 0
+      onClicked: mainWindow.workbenchRightView = 0
+    }
+    WorkbenchBtn {
+      text: qsTr("数值表")
+      iconRef: "widgets/datagrid"
+      tipText: qsTr("右侧切换到数值表")
+      checked: mainWindow.workbenchRightView === 1
+      onClicked: mainWindow.workbenchRightView = 1
+    }
+    WorkbenchBtn {
+      text: qsTr("实时曲线")
+      iconRef: "widgets/plot"
+      tipText: qsTr("右侧切换到实时曲线")
+      checked: mainWindow.workbenchRightView === 2
+      onClicked: mainWindow.workbenchRightView = 2
+    }
+    WorkbenchBtn {
+      text: qsTr("大屏看板")
+      iconRef: "editor/dashboard-widgets"
+      tipText: qsTr("打开原有完整仪表盘（专家/组态模式）")
+      onClicked: app.mainWindowShowDashboard()
+    }
+
+    Rectangle {
+      width: 1
+      Layout.preferredHeight: 36
+      Layout.leftMargin: 4
+      Layout.rightMargin: 4
+      Layout.alignment: Qt.AlignVCenter
+      color: Cpp_ThemeManager.colors["toolbar_border"]
+      opacity: 0.6
+    }
+
+    // Direct action shortcuts (no menus duplicated with macOS top menu bar)
+    WorkbenchBtn {
+      text: qsTr("保存")
+      iconRef: "editor/save"
+      tipText: qsTr("保存当前配置为设备档案：%1").arg(Cpp_Acquisition.profileName)
+      onClicked: Cpp_Acquisition.saveCurrentProfile("")
+    }
+    WorkbenchBtn {
+      text: qsTr("打开项目")
+      iconRef: "editor/open"
+      tipText: qsTr("打开原项目文件")
+      onClicked: root.runAppCmd("project.open")
+    }
+    WorkbenchBtn {
+      text: qsTr("设置")
+      iconRef: "console/settings"
+      tipText: qsTr("偏好设置")
+      onClicked: app.showSettingsDialog()
+    }
+    WorkbenchBtn {
+      text: qsTr("帮助")
+      iconRef: "commands/help"
+      tipText: qsTr("打开帮助中心")
+      onClicked: app.showHelpCenter()
+    }
+
+    // Non-macOS only extras menu (macOS already has these in the top system menu bar)
+    WorkbenchBtn {
+      visible: Qt.platform.os !== "osx"
+      text: qsTr("更多 ▾")
+      iconRef: "commands/tools"
+      tipText: qsTr("更多应用工具")
+      onClicked: moreMenu.open()
+      Menu {
+        id: moreMenu
+        y: parent.height
+        MenuItem { text: qsTr("宏"); onTriggered: root.runAppCmd("app.macros") }
+        MenuItem { text: qsTr("扩展"); onTriggered: root.runAppCmd("app.extensions") }
+        MenuItem { text: qsTr("远程仪表板"); onTriggered: root.runAppCmd("app.remoteAttach") }
+        MenuItem { text: qsTr("命令面板"); onTriggered: root.runAppCmd("palette.open") }
+        MenuItem { text: qsTr("问题中心"); onTriggered: root.runAppCmd("app.problems") }
+        MenuItem { text: qsTr("示例…"); onTriggered: root.runAppCmd("app.examples") }
+        MenuItem { text: qsTr("打开 CSV…"); onTriggered: root.runAppCmd("csv.open") }
+        MenuItem { text: qsTr("打开 MDF4…"); onTriggered: root.runAppCmd("mdf4.open") }
+        MenuItem { text: qsTr("项目编辑器"); onTriggered: root.runAppCmd("app.projectEditor") }
+      }
+    }
+
+    Item { Layout.fillWidth: true }
   }
 
   //

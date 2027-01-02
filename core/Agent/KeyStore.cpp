@@ -25,6 +25,17 @@ bool useTestMemory()
   return qEnvironmentVariableIsSet("SA_AGENT_TEST_KEY");
 }
 
+bool& cacheValidFlag()
+{
+  static bool s_valid = false;
+  return s_valid;
+}
+QString& cachedKeyRef()
+{
+  static QString s_key;
+  return s_key;
+}
+
 #ifdef Q_OS_MACOS
 CFStringRef makeCfStr(const char* s)
 {
@@ -58,19 +69,22 @@ bool KeyStore::saveKey(const QString& key, QString* errorOut)
   const QString trimmed = key.trimmed();
   if (useTestMemory()) {
     testMemoryKey() = trimmed;
+    cachedKeyRef() = trimmed;
+    cacheValidFlag() = true;
     return true;
   }
 
+  const QByteArray utf8 = trimmed.toUtf8();
 #ifdef Q_OS_MACOS
   if (trimmed.isEmpty()) {
     clearKey();
     return true;
   }
-  const QByteArray utf8 = trimmed.toUtf8();
   CFMutableDictionaryRef q = baseQuery();
   SecItemDelete(q);
   CFDataRef data = CFDataCreate(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(utf8.constData()), utf8.size());
   CFDictionarySetValue(q, kSecValueData, data);
+  CFDictionarySetValue(q, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlock);
   const OSStatus st = SecItemAdd(q, nullptr);
   CFRelease(data);
   CFRelease(q);
@@ -78,6 +92,8 @@ bool KeyStore::saveKey(const QString& key, QString* errorOut)
     if (errorOut) *errorOut = QStringLiteral("系统钥匙串写入失败（OSStatus %1）").arg(static_cast<qlonglong>(st));
     return false;
   }
+  cachedKeyRef() = trimmed;
+  cacheValidFlag() = true;
   return true;
 #else
   QFile f(fallbackFile());
@@ -89,6 +105,8 @@ bool KeyStore::saveKey(const QString& key, QString* errorOut)
   f.write(utf8);
   f.close();
   f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+  cachedKeyRef() = trimmed;
+  cacheValidFlag() = true;
   return true;
 #endif
 }
@@ -98,32 +116,49 @@ QString KeyStore::loadKey()
   if (useTestMemory())
     return testMemoryKey();
 
+  if (cacheValidFlag())
+    return cachedKeyRef();
+
 #ifdef Q_OS_MACOS
   CFMutableDictionaryRef q = baseQuery();
   CFDictionarySetValue(q, kSecReturnData, kCFBooleanTrue);
   CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitOne);
+  // Never block UI on an interactive Keychain prompt (e.g. locked keychain after screen lock).
+  CFDictionarySetValue(q, kSecUseAuthenticationUI, kSecUseAuthenticationUIFail);
   CFTypeRef item = nullptr;
   const OSStatus st = SecItemCopyMatching(q, &item);
   CFRelease(q);
-  if (st != errSecSuccess || !item)
+  if (st != errSecSuccess || !item) {
+    if (st == errSecItemNotFound) {
+      cachedKeyRef().clear();
+      cacheValidFlag() = true;
+    }
     return QString();
+  }
   QString out;
   if (CFGetTypeID(item) == CFDataGetTypeID()) {
     const CFDataRef d = static_cast<CFDataRef>(item);
     out = QString::fromUtf8(reinterpret_cast<const char*>(CFDataGetBytePtr(d)), static_cast<int>(CFDataGetLength(d)));
   }
   CFRelease(item);
+  cachedKeyRef() = out;
+  cacheValidFlag() = true;
   return out;
 #else
   QFile f(fallbackFile());
   if (!f.open(QIODevice::ReadOnly))
     return QString();
-  return QString::fromUtf8(f.readAll()).trimmed();
+  const QString key = QString::fromUtf8(f.readAll()).trimmed();
+  cachedKeyRef() = key;
+  cacheValidFlag() = true;
+  return key;
 #endif
 }
 
 void KeyStore::clearKey()
 {
+  cachedKeyRef().clear();
+  cacheValidFlag() = true;
   if (useTestMemory()) {
     testMemoryKey().clear();
     return;

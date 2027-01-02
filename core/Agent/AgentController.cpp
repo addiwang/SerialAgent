@@ -8,6 +8,8 @@
 
 #include "AgentController.h"
 #include "KeyStore.h"
+#include <thread>
+#include <QPointer>
 #include "../Acquisition/WizardController.h"
 
 #include <QCoreApplication>
@@ -71,13 +73,27 @@ AgentController::AgentController(QObject* parent)
   connect(&m_client, &LlmClient::requestFailed, this, &AgentController::onRequestFailed);
   if (qApp)
     connect(qApp, &QCoreApplication::aboutToQuit, this, &AgentController::stopTurn);
+  QMetaObject::invokeMethod(this, [this]() { refreshApiKeyAsync(); }, Qt::QueuedConnection);
 }
 
 AgentController::~AgentController() = default;
 
-bool AgentController::hasApiKey() const
+void AgentController::refreshApiKeyAsync()
 {
-  return KeyStore::hasKey();
+  if (m_keyLoadInFlight.exchange(true))
+    return;
+  QPointer<AgentController> self(this);
+  std::thread([self]() {
+    const QString key = KeyStore::loadKey();
+    QMetaObject::invokeMethod(self.data(), [self, key]() {
+      if (!self)
+        return;
+      self->m_cachedKey = key;
+      self->m_hasApiKey = !key.isEmpty();
+      self->m_keyLoadInFlight.store(false);
+      Q_EMIT self->apiKeyChanged();
+    }, Qt::QueuedConnection);
+  }).detach();
 }
 
 QString AgentController::baseUrl() const
@@ -172,6 +188,31 @@ QJsonArray AgentController::toolSchemas()
                             QStringLiteral("加载已保存的设备档案（界面确认后执行）"),
                             loadProps, QJsonArray{QStringLiteral("id")}));
 
+  arr.append(makeToolSchema(QStringLiteral("get_serial_session_state"),
+                            QStringLiteral("只读：获取串口 232/485 透传连接状态、波特率、收发字节统计与最近收发十六进制摘要（用于分析报文）"),
+                            QJsonObject(), QJsonArray()));
+  arr.append(makeToolSchema(QStringLiteral("open_serial_session"),
+                            QStringLiteral("打开当前串口参数的透传连接（改变连接状态，界面确认后执行）"),
+                            QJsonObject(), QJsonArray()));
+  arr.append(makeToolSchema(QStringLiteral("close_serial_session"),
+                            QStringLiteral("关闭当前串口透传连接（界面确认后执行）"),
+                            QJsonObject(), QJsonArray()));
+  QJsonObject sendProps;
+  sendProps.insert(QStringLiteral("hex"), propType(QStringLiteral("string"), QStringLiteral("要发送的十六进制字节串，如 01 03 00 00 00 01（或按当前输入模式）")));
+  sendProps.insert(QStringLiteral("bare"), propType(QStringLiteral("boolean"), QStringLiteral("true 表示不附加帧头帧尾和校验，直接发送原始字节（默认 false）")));
+  arr.append(makeToolSchema(QStringLiteral("send_serial_hex"),
+                            QStringLiteral("向当前打开的串口发送测试数据（写物理链路，必须在界面确认卡允许后才执行）"),
+                            sendProps, QJsonArray{QStringLiteral("hex")}));
+  QJsonObject ruleProps;
+  ruleProps.insert(QStringLiteral("matchHex"), propType(QStringLiteral("string"), QStringLiteral("触发应答的匹配帧 hex")));
+  ruleProps.insert(QStringLiteral("replyHex"), propType(QStringLiteral("string"), QStringLiteral("自动回复的帧 hex")));
+  ruleProps.insert(QStringLiteral("matchType"), propType(QStringLiteral("string"), QStringLiteral("匹配方式：prefix / contains / exact")));
+  ruleProps.insert(QStringLiteral("delayMs"), propType(QStringLiteral("integer"), QStringLiteral("应答延时毫秒 0–5000")));
+  ruleProps.insert(QStringLiteral("appendCrc16"), propType(QStringLiteral("boolean"), QStringLiteral("是否在回复末尾自动追加 CRC16-Modbus")));
+  arr.append(makeToolSchema(QStringLiteral("add_auto_reply_rule"),
+                            QStringLiteral("添加一条串口自动应答规则（改变串口行为，界面确认后生效）"),
+                            ruleProps, QJsonArray{QStringLiteral("matchHex"), QStringLiteral("replyHex")}));
+
   return arr;
 }
 
@@ -243,7 +284,9 @@ void AgentController::startNextLlmRequest()
     return;
   }
 
-  const QString key = KeyStore::loadKey();
+  QString key = m_cachedKey;
+  if (key.isEmpty())
+    key = KeyStore::loadKey();
   if (key.isEmpty()) {
     QVariantMap em;
     em.insert(QStringLiteral("kind"), QStringLiteral("error"));
@@ -456,6 +499,9 @@ bool AgentController::setApiKey(const QString& key)
   QString err;
   const bool ok = KeyStore::saveKey(key, &err);
   if (ok) {
+    m_cachedKey = key.trimmed();
+    m_hasApiKey = !m_cachedKey.isEmpty();
+    m_keyLoadInFlight.store(false);
     Q_EMIT apiKeyChanged();
   }
   return ok;
@@ -464,6 +510,9 @@ bool AgentController::setApiKey(const QString& key)
 void AgentController::clearApiKey()
 {
   KeyStore::clearKey();
+  m_cachedKey.clear();
+  m_hasApiKey = false;
+  m_keyLoadInFlight.store(false);
   Q_EMIT apiKeyChanged();
 }
 
@@ -497,6 +546,16 @@ QString AgentController::confirmSummaryFor(const QString& name, const QJsonObjec
     return QStringLiteral("AI 请求开始周期采集当前点位。是否允许？");
   if (name == QLatin1String("stop_acquisition"))
     return QStringLiteral("AI 请求停止当前周期采集。是否允许？");
+  if (name == QLatin1String("open_serial_session"))
+    return QStringLiteral("AI 请求打开当前串口透传连接（%1 @ %2）。是否允许？").arg(WizardController::instance().port()).arg(WizardController::instance().baudRate());
+  if (name == QLatin1String("close_serial_session"))
+    return QStringLiteral("AI 请求关闭当前串口透传连接。是否允许？");
+  if (name == QLatin1String("send_serial_hex"))
+    return QStringLiteral("AI 请求向串口发送测试数据：%1（bare=%2）。写串口可能影响下位机，是否允许？")
+      .arg(args.value(QStringLiteral("hex")).toString().left(120)).arg(args.value(QStringLiteral("bare")).toBool(false) ? "true" : "false");
+  if (name == QLatin1String("add_auto_reply_rule"))
+    return QStringLiteral("AI 请求添加串口自动应答规则：收到 %1 时回复 %2（延时 %3ms）。是否允许？")
+      .arg(args.value(QStringLiteral("matchHex")).toString()).arg(args.value(QStringLiteral("replyHex")).toString()).arg(args.value(QStringLiteral("delayMs")).toInt());
   return QStringLiteral("AI 请求执行 %1：%2").arg(name, compactJson(args).left(180));
 }
 

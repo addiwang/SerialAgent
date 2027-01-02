@@ -31,6 +31,8 @@ Widgets.Pane {
 
   title: qsTr("Console")
   icon: Cpp_Misc_IconRegistry.icon("widgets", "terminal", 16)
+  property bool compactToolbar: false
+  property bool flexibleWidth: false
 
   Layout.minimumWidth: terminal.implicitWidth
   Layout.minimumHeight: terminal.implicitHeight
@@ -62,6 +64,8 @@ Widgets.Pane {
       id: terminal
 
       minimal: false
+      compactToolbar: root.compactToolbar
+      flexibleWidth: root.flexibleWidth
       anchors.fill: parent
     }
   }

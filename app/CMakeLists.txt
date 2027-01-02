@@ -1483,7 +1483,7 @@ add_custom_command(
           ${CARGO_EXECUTABLE} build --release --offline --workspace --manifest-path ${SA_RUST_DIR}/Cargo.toml --target-dir ${SA_RUST_TARGET_DIR}
   ${SA_POST_CARGO_SIGN_COMMAND}
   COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_CURRENT_BINARY_DIR}/.sa_rust_stamp
-  DEPENDS ${SA_RUST_DIR}/Cargo.toml ${SA_RUST_DIR}/src/lib.rs ${SA_RUST_DIR}/src/modbus.rs
+  DEPENDS ${SA_RUST_DIR}/Cargo.toml ${SA_RUST_DIR}/src/lib.rs ${SA_RUST_DIR}/src/modbus.rs ${SA_RUST_DIR}/src/serial_frame.rs
           ${SA_RUST_DIR}/gear/Cargo.toml ${SA_RUST_DIR}/gear/build.rs
           ${SA_RUST_DIR}/gear/src/lib.rs ${SA_RUST_DIR}/gear/src/engine.rs ${SA_RUST_DIR}/gear/src/ffi.rs
           "${WASMEDGE_DYLIB}"
@@ -1502,6 +1502,11 @@ set(SA_CORE_SOURCES
   ${CMAKE_SOURCE_DIR}/core/Acquisition/ModbusPoller.h
   ${CMAKE_SOURCE_DIR}/core/Acquisition/WizardController.cpp
   ${CMAKE_SOURCE_DIR}/core/Acquisition/WizardController.h
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/SerialFfi.h
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/SerialFrameCodec.cpp
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/SerialFrameCodec.h
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/SerialRawSession.cpp
+  ${CMAKE_SOURCE_DIR}/core/Acquisition/SerialRawSession.h
   ${CMAKE_SOURCE_DIR}/core/Agent/SseParser.cpp
   ${CMAKE_SOURCE_DIR}/core/Agent/SseParser.h
   ${CMAKE_SOURCE_DIR}/core/Agent/KeyStore.cpp
@@ -1530,7 +1535,7 @@ function(sa_link_rust_runtime target_name)
   target_link_libraries(${target_name} PRIVATE ${SA_RUST_LIB} ${SA_GEAR_LIB} "${WASMEDGE_DYLIB}" SerialStudio::Core Qt6::Network Qt6::SerialPort)
   target_link_options(${target_name} PRIVATE "LINKER:-rpath,@executable_path")
   if(APPLE)
-    target_link_libraries(${target_name} PRIVATE "-framework Security" "-framework CoreFoundation" "-framework IOKit")
+    target_link_libraries(${target_name} PRIVATE "-framework Security" "-framework CoreFoundation" "-framework IOKit" iconv)
   endif()
   add_custom_command(TARGET ${target_name} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SA_RUST_LIB}" "$<TARGET_FILE_DIR:${target_name}>/libsa_protocols.dylib"
@@ -1556,13 +1561,20 @@ add_custom_command(TARGET ${PROJECT_EXECUTABLE} POST_BUILD
   VERBATIM
 )
 if(APPLE)
-  target_link_libraries(${PROJECT_EXECUTABLE} PRIVATE "-framework Security" "-framework CoreFoundation" "-framework IOKit")
+  target_link_libraries(${PROJECT_EXECUTABLE} PRIVATE "-framework Security" "-framework CoreFoundation" "-framework IOKit" iconv)
 endif()
 
 # Standalone M2/M3 test binaries (built explicitly with --target)
 add_executable(sa_m2_tests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/integration/sa_m2_tests.cpp)
 set_target_properties(sa_m2_tests PROPERTIES AUTOMOC ON)
 sa_link_rust_runtime(sa_m2_tests)
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/integration/sa_serial_tests.cpp")
+  add_executable(sa_serial_tests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/integration/sa_serial_tests.cpp)
+  set_target_properties(sa_serial_tests PROPERTIES AUTOMOC ON)
+  target_compile_definitions(sa_serial_tests PRIVATE SA_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures/gears/bin")
+  sa_link_rust_runtime(sa_serial_tests)
+endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/integration/sa_m3_tests.cpp")
   add_executable(sa_m3_tests EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/integration/sa_m3_tests.cpp)
@@ -1576,6 +1588,13 @@ set_target_properties(sa_m3_qml_render PROPERTIES AUTOMOC ON)
 target_compile_definitions(sa_m3_qml_render PRIVATE SA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 sa_link_rust_runtime(sa_m3_qml_render)
 target_link_libraries(sa_m3_qml_render PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+
+add_executable(sa_serial_qml_render EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tests/integration/sa_serial_qml_render.cpp)
+set_target_properties(sa_serial_qml_render PROPERTIES AUTOMOC ON)
+target_compile_definitions(sa_serial_qml_render PRIVATE SA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+sa_link_rust_runtime(sa_serial_qml_render)
+target_link_libraries(sa_serial_qml_render PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+
 
 
 qt_finalize_executable(${PROJECT_EXECUTABLE})

@@ -22,13 +22,17 @@
 #include <QThread>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSerialPort>
 #include <QUrl>
+#include <QUuid>
 #include <QTimer>
 
 #include "ModbusSession.h"
 #include "ModbusPoller.h"
 #include "GearLibrary.h"
 #include "GearSession.h"
+#include "SerialRawSession.h"
+#include "SerialFrameCodec.h"
 
 namespace Sa {
 
@@ -193,6 +197,52 @@ ProbeBundle runGearProbeWorker(const DeviceProfile& prof)
   return b;
 }
 
+ProbeBundle runRawSerialListenWorker(const DeviceProfile& prof)
+{
+  ProbeBundle b;
+  QSerialPort port;
+  port.setPortName(prof.port);
+  port.setBaudRate(prof.baudRate);
+  port.setDataBits(static_cast<QSerialPort::DataBits>(prof.dataBits));
+  if (prof.parity == QLatin1String("Even")) port.setParity(QSerialPort::EvenParity);
+  else if (prof.parity == QLatin1String("Odd")) port.setParity(QSerialPort::OddParity);
+  else port.setParity(QSerialPort::NoParity);
+  port.setStopBits(prof.stopBits == 2 ? QSerialPort::TwoStop : QSerialPort::OneStop);
+  if (!port.open(QIODevice::ReadOnly)) {
+    b.status = QStringLiteral("串口打开失败：%1").arg(port.errorString());
+    b.logText = QStringLiteral("[串口试听打开失败] %1\n").arg(port.errorString());
+    return b;
+  }
+  QByteArray all;
+  QElapsedTimer t;
+  t.start();
+  while (t.elapsed() < 1200) {
+    if (port.waitForReadyRead(60)) {
+      QByteArray part = port.readAll();
+      if (!part.isEmpty()) {
+        all.append(part);
+        b.logText += QStringLiteral("[RX %1] %2\n").arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")), bytesToHexSpaced(part));
+      }
+    }
+  }
+  port.close();
+  b.rxHex = bytesToHex(reinterpret_cast<const uint8_t*>(all.constData()), qMin(all.size(), 300));
+  b.ok = true;
+  b.status = all.isEmpty() ? QStringLiteral("串口试听 1.2s 未收到数据（可打开透传持续监听或检查接线/波特率）")
+                           : QStringLiteral("串口试听完成：收到 %1 字节（已输出到原始报文）").arg(all.size());
+  return b;
+}
+
+QByteArray encodePayloadForMode(const QString& input, const QString& mode, const QString& encoding, QString* err)
+{
+  if (mode == QLatin1String("text"))
+    return encodeTextWithEscapes(input, encoding, err);
+  QByteArray bytes;
+  if (!parseHexInput(input, bytes, err))
+    return {};
+  return bytes;
+}
+
 } // namespace
 
 WizardController& WizardController::instance()
@@ -232,6 +282,68 @@ WizardController::WizardController(QObject* parent)
             Q_EMIT pointRowsChanged();
             Q_EMIT lastRawChanged();
             Q_EMIT probeCompleted(ok, status);
+          }, Qt::QueuedConnection);
+
+  m_serialFlushTimer = new QTimer(this);
+  m_serialFlushTimer->setSingleShot(true);
+  m_serialFlushTimer->setInterval(30);
+  connect(m_serialFlushTimer, &QTimer::timeout, this, [this]() { flushSerialConsoleLines(); });
+  m_serialStats = QVariantMap{{QStringLiteral("rxBytes"), 0}, {QStringLiteral("txBytes"), 0},
+                              {QStringLiteral("rxFrames"), 0}, {QStringLiteral("txFrames"), 0},
+                              {QStringLiteral("rts"), false}, {QStringLiteral("dtr"), false},
+                              {QStringLiteral("cts"), false}, {QStringLiteral("dsr"), false},
+                              {QStringLiteral("dcd"), false}, {QStringLiteral("ri"), false},
+                              {QStringLiteral("timerActive"), false}, {QStringLiteral("timerSentTotal"), 0},
+                              {QStringLiteral("batchActive"), false}, {QStringLiteral("batchSentTotal"), 0}};
+
+  connect(this, &WizardController::internalSerialOpened, this,
+          [this](bool ok, const QString& msg) {
+            m_serialConnected = ok;
+            m_statusText = msg;
+            Q_EMIT serialStateChanged();
+            Q_EMIT statusChanged();
+            if (!ok) {
+              if (m_serialSession) { m_serialSession->stop(); m_serialSession.reset(); }
+            }
+          }, Qt::QueuedConnection);
+
+  connect(this, &WizardController::internalSerialClosed, this,
+          [this](const QString& msg) {
+            m_serialConnected = false;
+            m_statusText = msg;
+            flushSerialConsoleLines();
+            Q_EMIT serialStateChanged();
+            Q_EMIT statusChanged();
+          }, Qt::QueuedConnection);
+
+  connect(this, &WizardController::internalSerialRx, this,
+          [this](const QByteArray& f) { handleSerialFrameRecord(f, false, QString()); }, Qt::QueuedConnection);
+
+  connect(this, &WizardController::internalSerialTx, this,
+          [this](const QByteArray& b, const QString& tag) { handleSerialFrameRecord(b, true, tag); }, Qt::QueuedConnection);
+
+  connect(this, &WizardController::internalSerialStats, this,
+          [this](const QVariantMap& s) {
+            m_serialStats = s;
+            Q_EMIT serialStatsChanged();
+            if (m_serialSession) {
+              const QVariantList rs = m_serialSession->ruleStats();
+              bool anyChanged = false;
+              QVariantList updated = m_profile.autoReplyRules;
+              for (int i = 0; i < rs.size() && i < updated.size(); ++i) {
+                QVariantMap rm = updated.at(i).toMap();
+                const int h = rs.at(i).toMap().value(QStringLiteral("hits")).toInt();
+                if (rm.value(QStringLiteral("hitCount")).toInt() != h) {
+                  rm.insert(QStringLiteral("hitCount"), h);
+                  updated[i] = rm;
+                  anyChanged = true;
+                }
+              }
+              if (anyChanged) {
+                m_profile.autoReplyRules = updated;
+                Q_EMIT autoReplyRulesChanged();
+              }
+            }
           }, Qt::QueuedConnection);
 
   connect(this, &WizardController::internalAcquireEnded, this,
@@ -299,6 +411,7 @@ WizardController::WizardController(QObject* parent)
 
 WizardController::~WizardController()
 {
+  teardownSerialSession();
   m_acqStop.store(true);
   if (m_acqThread.joinable())
     m_acqThread.join();
@@ -346,8 +459,14 @@ void WizardController::setTransportType(int t)
 {
   if (m_acquiring) return;
   m_profile.transport = (t == 1) ? QStringLiteral("tcp") : QStringLiteral("serial");
-  if (m_profile.protocol != QLatin1String("gear"))
-    m_profile.protocol = (t == 1) ? QStringLiteral("modbus-tcp") : QStringLiteral("modbus-rtu");
+  if (t == 1) {
+    if (m_profile.protocol != QLatin1String("modbus-tcp"))
+      m_profile.protocol = QStringLiteral("modbus-tcp");
+  } else if (m_profile.protocol != QLatin1String("serial-232")
+             && m_profile.protocol != QLatin1String("serial-485")
+             && m_profile.protocol != QLatin1String("modbus-rtu")) {
+    m_profile.protocol = QStringLiteral("modbus-rtu");
+  }
   emitAllProfileSignals();
 }
 
@@ -363,8 +482,21 @@ void WizardController::setProtocol(const QString& v)
 {
   if (m_acquiring)
     return;
-  if (v != QLatin1String("modbus-rtu") && v != QLatin1String("modbus-tcp") && v != QLatin1String("gear"))
+  if (v != QLatin1String("modbus-rtu") && v != QLatin1String("modbus-tcp") && v != QLatin1String("gear")
+      && v != QLatin1String("serial-232") && v != QLatin1String("serial-485"))
     return;
+  if (m_profile.protocol != v && m_serialSession)
+    closeSerialPort();
+  if (m_profile.protocol != v && (v == QLatin1String("serial-232") || v == QLatin1String("serial-485"))) {
+    m_profile.transport = QStringLiteral("serial");
+    m_profile.rs485HalfDuplex = (v == QLatin1String("serial-485"));
+    m_profile.flowControl = QStringLiteral("none");
+    m_profile.rawConfig.insert(QStringLiteral("echoFilterEnabled"), v == QLatin1String("serial-485"));
+  } else if (m_profile.protocol != v && v == QLatin1String("modbus-tcp")) {
+    m_profile.transport = QStringLiteral("tcp");
+  } else if (m_profile.protocol != v && v == QLatin1String("modbus-rtu")) {
+    m_profile.transport = QStringLiteral("serial");
+  }
   if (m_profile.protocol != v) {
     m_profile.protocol = v;
     if (v != QLatin1String("gear"))
@@ -428,7 +560,9 @@ void WizardController::runProbe()
   Q_EMIT statusChanged();
 
   std::thread([this, prof]() {
-    const ProbeBundle b = (prof.protocol == QLatin1String("gear")) ? runGearProbeWorker(prof) : runModbusProbeWorker(prof);
+    const ProbeBundle b = (prof.protocol == QLatin1String("gear")) ? runGearProbeWorker(prof)
+                          : ((prof.protocol == QLatin1String("serial-232") || prof.protocol == QLatin1String("serial-485"))
+                             ? runRawSerialListenWorker(prof) : runModbusProbeWorker(prof));
     Q_EMIT internalProbeDone(b.ok, b.status, b.rows, b.txHex, b.rxHex);
     if (!b.logText.isEmpty())
       Q_EMIT rawTrafficLogged(b.logText);
@@ -455,7 +589,9 @@ QVariantMap WizardController::probeOnceBlocking()
   auto bundle = std::make_shared<ProbeBundle>();
   auto done = std::make_shared<std::atomic<bool>>(false);
   std::thread worker([prof, bundle, done]() {
-    *bundle = (prof.protocol == QLatin1String("gear")) ? runGearProbeWorker(prof) : runModbusProbeWorker(prof);
+    *bundle = (prof.protocol == QLatin1String("gear")) ? runGearProbeWorker(prof)
+              : ((prof.protocol == QLatin1String("serial-232") || prof.protocol == QLatin1String("serial-485"))
+                 ? runRawSerialListenWorker(prof) : runModbusProbeWorker(prof));
     done->store(true);
   });
 
@@ -566,6 +702,7 @@ void WizardController::startAcquisition()
 
 void WizardController::stopAcquisition()
 {
+  closeSerialPort();
   m_acqStop.store(true);
   if (m_acqThread.joinable())
     m_acqThread.join();
@@ -1023,6 +1160,7 @@ bool WizardController::saveCurrentProfile(const QString& name, QString* errorOut
     m_profile.name = p.name;
     m_profile.id = savedId;
     refreshProfilesList();
+    Q_EMIT profileChanged();
   }
   return ok;
 }
@@ -1064,6 +1202,8 @@ bool WizardController::isMutatingWizardTool(const QString& toolName)
     QStringLiteral("set_transport_params"), QStringLiteral("run_modbus_probe"),
     QStringLiteral("apply_point_list"), QStringLiteral("start_acquisition"),
     QStringLiteral("stop_acquisition"), QStringLiteral("load_device_profile"),
+    QStringLiteral("open_serial_session"), QStringLiteral("close_serial_session"),
+    QStringLiteral("send_serial_hex"), QStringLiteral("add_auto_reply_rule"),
   };
   return mutating.contains(toolName);
 }
@@ -1081,6 +1221,21 @@ QVariantMap WizardController::callWizardTool(const QString& toolName, const QVar
   if (toolName == QLatin1String("list_serial_ports")) {
     res.insert(QStringLiteral("ok"), true);
     res.insert(QStringLiteral("ports"), availableSerialPorts());
+    return res;
+  }
+
+  if (toolName == QLatin1String("get_serial_session_state")) {
+    res.insert(QStringLiteral("ok"), true);
+    res.insert(QStringLiteral("connected"), m_serialConnected);
+    res.insert(QStringLiteral("protocol"), m_profile.protocol);
+    res.insert(QStringLiteral("port"), m_profile.port);
+    res.insert(QStringLiteral("baudRate"), m_profile.baudRate);
+    res.insert(QStringLiteral("flowControl"), m_profile.flowControl);
+    res.insert(QStringLiteral("stats"), m_serialStats);
+    res.insert(QStringLiteral("recentHex"), recentSerialHexForAi());
+    res.insert(QStringLiteral("summary"), m_serialConnected
+               ? QStringLiteral("串口透传已连接（%1 @ %2），最近报文摘要已附上").arg(m_profile.port).arg(m_profile.baudRate)
+               : QStringLiteral("串口透传当前未打开；最近记录：") + recentSerialHexForAi().left(200));
     return res;
   }
 
@@ -1130,6 +1285,51 @@ QVariantMap WizardController::callWizardTool(const QString& toolName, const QVar
   if (toolName == QLatin1String("stop_acquisition")) {
     stopAcquisition();
     res.insert(QStringLiteral("ok"), true);
+    return res;
+  }
+  if (toolName == QLatin1String("open_serial_session")) {
+    openSerialPort();
+    const bool started = m_serialSession != nullptr;
+    res.insert(QStringLiteral("ok"), started);
+    res.insert(QStringLiteral("summary"), m_statusText);
+    if (!started) res.insert(QStringLiteral("error"), m_statusText);
+    return res;
+  }
+  if (toolName == QLatin1String("close_serial_session")) {
+    closeSerialPort();
+    res.insert(QStringLiteral("ok"), true);
+    res.insert(QStringLiteral("summary"), QStringLiteral("串口透传已关闭"));
+    return res;
+  }
+  if (toolName == QLatin1String("send_serial_hex")) {
+    const bool ok = sendSerialText(args.value(QStringLiteral("hex")).toString(), args.value(QStringLiteral("bare")).toBool());
+    res.insert(QStringLiteral("ok"), ok);
+    if (ok) res.insert(QStringLiteral("summary"), m_statusText);
+    else res.insert(QStringLiteral("error"), m_statusText);
+    return res;
+  }
+  if (toolName == QLatin1String("add_auto_reply_rule")) {
+    QVariantMap rule;
+    rule.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces).left(8));
+    rule.insert(QStringLiteral("enabled"), true);
+    rule.insert(QStringLiteral("matchType"), (args.value(QStringLiteral("matchType")).isValid() ? args.value(QStringLiteral("matchType")).toString() : QStringLiteral("prefix")));
+    rule.insert(QStringLiteral("matchHex"), args.value(QStringLiteral("matchHex")).toString());
+    rule.insert(QStringLiteral("replyHex"), args.value(QStringLiteral("replyHex")).toString());
+    rule.insert(QStringLiteral("appendCrc16"), args.value(QStringLiteral("appendCrc16")).toBool());
+    rule.insert(QStringLiteral("delayMs"), qBound(0, args.value(QStringLiteral("delayMs")).toInt(), 5000));
+    QByteArray chk;
+    QString hexErr;
+    if (!parseHexInput(rule.value(QStringLiteral("matchHex")).toString(), chk, &hexErr) || chk.isEmpty()
+        || !parseHexInput(rule.value(QStringLiteral("replyHex")).toString(), chk, &hexErr)) {
+      res.insert(QStringLiteral("ok"), false);
+      res.insert(QStringLiteral("error"), QStringLiteral("自动应答匹配或回复 hex 无效：%1").arg(hexErr));
+      return res;
+    }
+    m_profile.autoReplyRules.append(rule);
+    Q_EMIT autoReplyRulesChanged();
+    if (m_serialSession) m_serialSession->setAutoReplyRules(m_profile.autoReplyRules);
+    res.insert(QStringLiteral("ok"), true);
+    res.insert(QStringLiteral("summary"), QStringLiteral("已添加自动应答规则（命中计数 0）"));
     return res;
   }
   if (toolName == QLatin1String("load_device_profile")) {
@@ -1292,6 +1492,527 @@ void WizardController::refreshProfilesList()
 {
   m_profiles = DeviceProfileStore::listProfiles();
   Q_EMIT profilesChanged();
+}
+
+
+void WizardController::setFlowControl(const QString& v)
+{
+  if (m_acquiring || m_serialConnected)
+    return;
+  if (v == QLatin1String("none") || v == QLatin1String("rtscts") || v == QLatin1String("xonxoff")) {
+    m_profile.flowControl = v;
+    Q_EMIT profileChanged();
+  }
+}
+
+bool WizardController::setRawValue(const QString& key, const QVariant& value)
+{
+  if (key.isEmpty())
+    return false;
+  static const QStringList sessionKeys = {
+    QStringLiteral("rxFrameGapMs"), QStringLiteral("echoFilterEnabled"), QStringLiteral("minBusIdleMs"),
+    QStringLiteral("rs485Direction"), QStringLiteral("echoWindowMs"), QStringLiteral("rtsLeadMs"), QStringLiteral("rtsTrailMs")
+  };
+  if (m_serialConnected && sessionKeys.contains(key))
+    return false; // bus timing/session params apply on next open; display & TX framing stay live
+  m_profile.rawConfig.insert(key, value);
+  Q_EMIT profileChanged();
+  return true;
+}
+
+void WizardController::refreshSerialPorts()
+{
+  m_serialPortNames = availableSerialPorts();
+  Q_EMIT serialPortsChanged();
+}
+
+void WizardController::addQuickPreset()
+{
+  QVariantMap p;
+  p.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces).left(8));
+  p.insert(QStringLiteral("name"), QStringLiteral("指令 %1").arg(m_profile.quickPresets.size() + 1));
+  p.insert(QStringLiteral("text"), QStringLiteral("AA 55 00 00"));
+  p.insert(QStringLiteral("inputMode"), m_profile.effectiveRawConfig().value(QStringLiteral("txInputMode")).toString());
+  p.insert(QStringLiteral("enabled"), true);
+  p.insert(QStringLiteral("bareSend"), false);
+  m_profile.quickPresets.append(p);
+  Q_EMIT quickPresetsChanged();
+}
+
+bool WizardController::updateQuickPreset(int index, const QString& key, const QVariant& value)
+{
+  if (index < 0 || index >= m_profile.quickPresets.size())
+    return false;
+  QVariantMap p = m_profile.quickPresets.at(index).toMap();
+  p.insert(key, value);
+  m_profile.quickPresets[index] = p;
+  Q_EMIT quickPresetsChanged();
+  return true;
+}
+
+bool WizardController::removeQuickPreset(int index)
+{
+  if (index < 0 || index >= m_profile.quickPresets.size())
+    return false;
+  m_profile.quickPresets.removeAt(index);
+  Q_EMIT quickPresetsChanged();
+  return true;
+}
+
+bool WizardController::moveQuickPreset(int from, int to)
+{
+  const int n = m_profile.quickPresets.size();
+  if (from < 0 || from >= n || to < 0 || to >= n || from == to)
+    return false;
+  m_profile.quickPresets.move(from, to);
+  Q_EMIT quickPresetsChanged();
+  return true;
+}
+
+bool WizardController::importQuickPresets(const QString& pathOrUrl)
+{
+  const QString localPath = pathOrUrl.startsWith(QStringLiteral("file:")) ? QUrl(pathOrUrl).toLocalFile() : pathOrUrl;
+  QFile f(localPath);
+  if (!f.open(QIODevice::ReadOnly)) {
+    m_statusText = QStringLiteral("无法读取指令库文件");
+    Q_EMIT statusChanged();
+    return false;
+  }
+  const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+  f.close();
+  if (!doc.isArray()) {
+    m_statusText = QStringLiteral("指令库文件须为 JSON 数组");
+    Q_EMIT statusChanged();
+    return false;
+  }
+  QVariantList next;
+  for (const auto& v : doc.array()) {
+    if (!v.isObject()) continue;
+    QVariantMap p = v.toObject().toVariantMap();
+    if (!p.contains(QStringLiteral("text")))
+      continue;
+    if (!p.contains(QStringLiteral("name")))
+      p.insert(QStringLiteral("name"), QStringLiteral("导入指令"));
+    if (!p.contains(QStringLiteral("inputMode")))
+      p.insert(QStringLiteral("inputMode"), QStringLiteral("hex"));
+    if (!p.contains(QStringLiteral("enabled")))
+      p.insert(QStringLiteral("enabled"), true);
+    next.append(p);
+  }
+  if (next.isEmpty()) {
+    m_statusText = QStringLiteral("指令库文件中没有有效指令");
+    Q_EMIT statusChanged();
+    return false;
+  }
+  m_profile.quickPresets = next;
+  Q_EMIT quickPresetsChanged();
+  m_statusText = QStringLiteral("已导入 %1 条快捷指令").arg(next.size());
+  Q_EMIT statusChanged();
+  return true;
+}
+
+bool WizardController::exportQuickPresets(const QString& pathOrUrl)
+{
+  const QString localPath = pathOrUrl.startsWith(QStringLiteral("file:")) ? QUrl(pathOrUrl).toLocalFile() : pathOrUrl;
+  QSaveFile f(localPath);
+  if (!f.open(QIODevice::WriteOnly))
+    return false;
+  const QByteArray bytes = QJsonDocument(QJsonArray::fromVariantList(m_profile.quickPresets)).toJson(QJsonDocument::Indented);
+  const bool ok = f.write(bytes) == bytes.size() && f.commit();
+  m_statusText = ok ? QStringLiteral("快捷指令库已导出") : QStringLiteral("导出快捷指令失败");
+  Q_EMIT statusChanged();
+  return ok;
+}
+
+QByteArray WizardController::buildSerialFrameBytes(const QString& input, bool bareSend, QString* errorOut) const
+{
+  if (errorOut) errorOut->clear();
+  const QVariantMap rc = m_profile.effectiveRawConfig();
+  const QString mode = rc.value(QStringLiteral("txInputMode")).toString();
+  QString err;
+  const QByteArray payload = encodePayloadForMode(input, mode, rc.value(QStringLiteral("txEncoding")).toString(), &err);
+  if (!err.isEmpty()) {
+    if (errorOut) *errorOut = err;
+    return {};
+  }
+  if (bareSend || (payload.isEmpty() && input.trimmed().isEmpty()))
+    return payload;
+
+  QByteArray header, tail;
+  if (!parseHexInput(rc.value(QStringLiteral("txHeaderHex")).toString(), header, &err)
+      || !parseHexInput(rc.value(QStringLiteral("txTailHex")).toString(), tail, &err)) {
+    if (errorOut) *errorOut = QStringLiteral("组帧帧头或帧尾 hex 格式错误");
+    return {};
+  }
+  const int ck = checksumTypeFromName(rc.value(QStringLiteral("txChecksum")).toString());
+  return applySerialFraming(payload, header, tail, ck,
+                            rc.value(QStringLiteral("txChecksumIncludeHeader")).toBool(),
+                            rc.value(QStringLiteral("txCrcHiFirst")).toBool());
+}
+
+QString WizardController::buildFramePreview(const QString& input, bool bareSend)
+{
+  QString err;
+  const QByteArray bytes = buildSerialFrameBytes(input, bareSend, &err);
+  if (!err.isEmpty())
+    return QStringLiteral("格式错误：%1").arg(err);
+  return bytes.isEmpty() ? QStringLiteral("（空帧）") : QStringLiteral("%1（共 %2 字节）").arg(bytesToHexSpaced(bytes)).arg(bytes.size());
+}
+
+void WizardController::sendQuickPreset(int index)
+{
+  if (index < 0 || index >= m_profile.quickPresets.size())
+    return;
+  const QVariantMap p = m_profile.quickPresets.at(index).toMap();
+  if (!m_serialSession || !m_serialConnected) {
+    m_statusText = QStringLiteral("请先打开串口再发送快捷指令");
+    Q_EMIT statusChanged();
+    return;
+  }
+  QString err;
+  const QVariantMap rc = m_profile.effectiveRawConfig();
+  QByteArray payload = encodePayloadForMode(p.value(QStringLiteral("text")).toString(),
+                                            p.value(QStringLiteral("inputMode")).toString(),
+                                            rc.value(QStringLiteral("txEncoding")).toString(), &err);
+  if (!err.isEmpty()) {
+    m_statusText = QStringLiteral("指令「%1」编码失败：%2").arg(p.value(QStringLiteral("name")).toString(), err);
+    Q_EMIT statusChanged();
+    return;
+  }
+  QByteArray framed = payload;
+  if (!p.value(QStringLiteral("bareSend")).toBool()) {
+    QByteArray header, tail;
+    parseHexInput(rc.value(QStringLiteral("txHeaderHex")).toString(), header, nullptr);
+    parseHexInput(rc.value(QStringLiteral("txTailHex")).toString(), tail, nullptr);
+    framed = applySerialFraming(payload, header, tail, checksumTypeFromName(rc.value(QStringLiteral("txChecksum")).toString()),
+                                rc.value(QStringLiteral("txChecksumIncludeHeader")).toBool(),
+                                rc.value(QStringLiteral("txCrcHiFirst")).toBool());
+  }
+  m_serialSession->postWrite(framed, QStringLiteral("preset"));
+  m_statusText = QStringLiteral("已发送指令「%1」（%2 字节）").arg(p.value(QStringLiteral("name")).toString()).arg(framed.size());
+  Q_EMIT statusChanged();
+}
+
+void WizardController::startBatchPresets(const QVariantList& indices)
+{
+  startSerialBatch(indices, m_profile.effectiveRawConfig().value(QStringLiteral("batchGapMs")).toInt());
+}
+
+void WizardController::addAutoReplyRule()
+{
+  QVariantMap r;
+  r.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces).left(8));
+  r.insert(QStringLiteral("enabled"), true);
+  r.insert(QStringLiteral("matchType"), QStringLiteral("prefix"));
+  r.insert(QStringLiteral("matchHex"), QStringLiteral("AA 01"));
+  r.insert(QStringLiteral("replyHex"), QStringLiteral("AA 02"));
+  r.insert(QStringLiteral("appendCrc16"), false);
+  r.insert(QStringLiteral("delayMs"), 0);
+  r.insert(QStringLiteral("hitCount"), 0);
+  m_profile.autoReplyRules.append(r);
+  Q_EMIT autoReplyRulesChanged();
+  if (m_serialSession) m_serialSession->setAutoReplyRules(m_profile.autoReplyRules);
+}
+
+bool WizardController::updateAutoReplyRule(int index, const QString& key, const QVariant& value)
+{
+  if (index < 0 || index >= m_profile.autoReplyRules.size())
+    return false;
+  QVariantMap r = m_profile.autoReplyRules.at(index).toMap();
+  r.insert(key, value);
+  m_profile.autoReplyRules[index] = r;
+  Q_EMIT autoReplyRulesChanged();
+  if (m_serialSession) m_serialSession->setAutoReplyRules(m_profile.autoReplyRules);
+  return true;
+}
+
+bool WizardController::removeAutoReplyRule(int index)
+{
+  if (index < 0 || index >= m_profile.autoReplyRules.size())
+    return false;
+  m_profile.autoReplyRules.removeAt(index);
+  Q_EMIT autoReplyRulesChanged();
+  if (m_serialSession) m_serialSession->setAutoReplyRules(m_profile.autoReplyRules);
+  return true;
+}
+
+void WizardController::clearAutoReplyHits()
+{
+  QVariantList updated = m_profile.autoReplyRules;
+  for (int i = 0; i < updated.size(); ++i) {
+    QVariantMap r = updated.at(i).toMap();
+    r.insert(QStringLiteral("hitCount"), 0);
+    updated[i] = r;
+  }
+  m_profile.autoReplyRules = updated;
+  if (m_serialSession) m_serialSession->clearRuleHits();
+  Q_EMIT autoReplyRulesChanged();
+}
+
+void WizardController::teardownSerialSession()
+{
+  if (m_serialSession) {
+    m_serialSession->stop();
+    m_serialSession.reset();
+  }
+  m_serialConnected = false;
+}
+
+void WizardController::openSerialPort()
+{
+  if (m_acquiring) {
+    m_statusText = QStringLiteral("请先停止周期采集再打开串口透传");
+    Q_EMIT statusChanged();
+    return;
+  }
+  const DeviceProfile prof = buildProfile();
+  const QString vErr = prof.validate();
+  if (!vErr.isEmpty()) {
+    m_statusText = vErr;
+    Q_EMIT statusChanged();
+    return;
+  }
+  teardownSerialSession();
+  m_serialRxRaw.clear();
+  m_serialAllRaw.clear();
+  m_serialRecentFrames.clear();
+  m_serialLogLines.clear();
+
+  auto sess = std::make_shared<SerialRawSession>();
+  SerialRawCallbacks cbs;
+  cbs.onOpened = [this](bool ok, const QString& m) { Q_EMIT internalSerialOpened(ok, m); };
+  cbs.onClosed = [this](const QString& m) { Q_EMIT internalSerialClosed(m); };
+  cbs.onRxFrame = [this](const QByteArray& f) { Q_EMIT internalSerialRx(f); };
+  cbs.onTxSent = [this](const QByteArray& b, const QString& t) { Q_EMIT internalSerialTx(b, t); };
+  cbs.onStats = [this](const QVariantMap& s) { Q_EMIT internalSerialStats(s); };
+
+  sess->setAutoReplyRules(prof.autoReplyRules);
+  m_serialSession = sess;
+  sess->start(prof, cbs);
+  m_statusText = QStringLiteral("正在打开串口 %1...").arg(prof.port);
+  Q_EMIT statusChanged();
+}
+
+void WizardController::closeSerialPort()
+{
+  const bool had = m_serialSession != nullptr;
+  teardownSerialSession();
+  flushSerialConsoleLines();
+  if (had || m_serialConnected) {
+    m_statusText = QStringLiteral("串口透传已关闭");
+    Q_EMIT statusChanged();
+  }
+  m_serialConnected = false;
+  Q_EMIT serialStateChanged();
+}
+
+void WizardController::postRtsDtr(bool rtsOn, bool dtrOn)
+{
+  m_profile.rawConfig.insert(QStringLiteral("rtsOn"), rtsOn);
+  m_profile.rawConfig.insert(QStringLiteral("dtrOn"), dtrOn);
+  Q_EMIT profileChanged();
+  if (m_serialSession)
+    m_serialSession->postSetPins(rtsOn, dtrOn);
+}
+
+bool WizardController::sendSerialText(const QString& input, bool bareSend)
+{
+  if (!m_serialSession || !m_serialConnected) {
+    m_statusText = QStringLiteral("请先打开串口再发送数据");
+    Q_EMIT statusChanged();
+    return false;
+  }
+  QString err;
+  const QByteArray bytes = buildSerialFrameBytes(input, bareSend, &err);
+  if (!err.isEmpty() || bytes.isEmpty()) {
+    m_statusText = !err.isEmpty() ? QStringLiteral("发送取消：%1").arg(err) : QStringLiteral("发送内容为空，未发送");
+    Q_EMIT statusChanged();
+    return false;
+  }
+  m_serialSession->postWrite(bytes);
+  m_statusText = QStringLiteral("已投递发送 %1 字节").arg(bytes.size());
+  Q_EMIT statusChanged();
+  return true;
+}
+
+void WizardController::startSerialTimer(const QString& input, int intervalMs, int count, bool bareSend)
+{
+  if (!m_serialSession || !m_serialConnected) {
+    m_statusText = QStringLiteral("请先打开串口再开启定时发送");
+    Q_EMIT statusChanged();
+    return;
+  }
+  QString err;
+  const QByteArray bytes = buildSerialFrameBytes(input, bareSend, &err);
+  if (!err.isEmpty() || bytes.isEmpty()) {
+    m_statusText = QStringLiteral("定时帧内容无效：%1").arg(err.isEmpty() ? QStringLiteral("内容为空") : err);
+    Q_EMIT statusChanged();
+    return;
+  }
+  m_serialSession->startTimer(bytes, qMax(10, intervalMs), qMax(0, count));
+  m_statusText = QStringLiteral("已开启定时发送（周期 %1 ms）").arg(qMax(10, intervalMs));
+  Q_EMIT statusChanged();
+}
+
+void WizardController::stopSerialTimer()
+{
+  if (m_serialSession) m_serialSession->stopTimer();
+  m_statusText = QStringLiteral("已停止定时发送");
+  Q_EMIT statusChanged();
+}
+
+void WizardController::startSerialBatch(const QVariantList& indices, int gapMs)
+{
+  if (!m_serialSession || !m_serialConnected) {
+    m_statusText = QStringLiteral("请先打开串口再执行批量发送");
+    Q_EMIT statusChanged();
+    return;
+  }
+  QVariantList targets;
+  if (indices.isEmpty()) {
+    for (int i = 0; i < m_profile.quickPresets.size(); ++i) {
+      if (m_profile.quickPresets.at(i).toMap().value(QStringLiteral("enabled")).toBool())
+        targets.append(i);
+    }
+  } else {
+    targets = indices;
+  }
+  const QVariantMap rc = m_profile.effectiveRawConfig();
+  QVector<QByteArray> frames;
+  for (const auto& tv : targets) {
+    const int idx = tv.toInt();
+    if (idx < 0 || idx >= m_profile.quickPresets.size())
+      continue;
+    const QVariantMap p = m_profile.quickPresets.at(idx).toMap();
+    QString err;
+    const QByteArray payload = encodePayloadForMode(p.value(QStringLiteral("text")).toString(),
+                                                    p.value(QStringLiteral("inputMode")).toString(),
+                                                    rc.value(QStringLiteral("txEncoding")).toString(), &err);
+    if (!err.isEmpty() || payload.isEmpty()) {
+      m_statusText = QStringLiteral("批量发送中止：指令「%1」内容无效或为空").arg(p.value(QStringLiteral("name")).toString());
+      Q_EMIT statusChanged();
+      return;
+    }
+    QByteArray framed = payload;
+    if (!p.value(QStringLiteral("bareSend")).toBool()) {
+      QByteArray header, tail;
+      parseHexInput(rc.value(QStringLiteral("txHeaderHex")).toString(), header, nullptr);
+      parseHexInput(rc.value(QStringLiteral("txTailHex")).toString(), tail, nullptr);
+      framed = applySerialFraming(payload, header, tail, checksumTypeFromName(rc.value(QStringLiteral("txChecksum")).toString()),
+                                  rc.value(QStringLiteral("txChecksumIncludeHeader")).toBool(),
+                                  rc.value(QStringLiteral("txCrcHiFirst")).toBool());
+    }
+    frames.append(framed);
+  }
+  if (frames.isEmpty()) {
+    m_statusText = QStringLiteral("没有可批量发送的启用指令");
+    Q_EMIT statusChanged();
+    return;
+  }
+  m_serialSession->startBatch(frames, qBound(0, gapMs, 60000));
+  m_statusText = QStringLiteral("已开始批量发送 %1 条指令（间隔 %2 ms）").arg(frames.size()).arg(gapMs);
+  Q_EMIT statusChanged();
+}
+
+void WizardController::stopSerialBatch()
+{
+  if (m_serialSession) m_serialSession->stopBatch();
+  m_statusText = QStringLiteral("已停止批量发送");
+  Q_EMIT statusChanged();
+}
+
+void WizardController::queueSerialConsoleLine(const QString& line)
+{
+  m_pendingConsoleLines.append(line);
+  m_serialLogLines.append(line);
+  while (m_serialLogLines.size() > 5000)
+    m_serialLogLines.removeFirst();
+  if (m_serialFlushTimer && !m_serialFlushTimer->isActive())
+    m_serialFlushTimer->start();
+}
+
+void WizardController::flushSerialConsoleLines()
+{
+  if (m_pendingConsoleLines.isEmpty())
+    return;
+  const QString batch = m_pendingConsoleLines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+  m_pendingConsoleLines.clear();
+  Q_EMIT rawTrafficLogged(batch);
+}
+
+void WizardController::handleSerialFrameRecord(const QByteArray& bytes, bool isTx, const QString& tag)
+{
+  if (bytes.isEmpty())
+    return;
+  m_serialAllRaw.append(bytes);
+  if (!isTx)
+    m_serialRxRaw.append(bytes);
+  constexpr int kMaxRawBuf = 1024 * 1024;
+  while (m_serialAllRaw.size() > kMaxRawBuf) m_serialAllRaw.remove(0, qMin(4096, m_serialAllRaw.size()));
+  while (m_serialRxRaw.size() > kMaxRawBuf) m_serialRxRaw.remove(0, qMin(4096, m_serialRxRaw.size()));
+
+  const QString ts = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz"));
+  QVariantMap rec;
+  rec.insert(QStringLiteral("time"), ts);
+  rec.insert(QStringLiteral("dir"), isTx ? QStringLiteral("TX") : QStringLiteral("RX"));
+  rec.insert(QStringLiteral("hex"), bytesToHexSpaced(bytes.left(256)));
+  m_serialRecentFrames.append(rec);
+  while (m_serialRecentFrames.size() > 80)
+    m_serialRecentFrames.removeFirst();
+
+  const QVariantMap rc = m_profile.effectiveRawConfig();
+  const bool hexMode = rc.value(QStringLiteral("rxHex")).toBool();
+  const QString enc = rc.value(QStringLiteral("rxEncoding")).toString();
+  const QString body = decodeBytesForDisplay(bytes, enc, isTx ? true : hexMode);
+  QString tagLabel = isTx ? QStringLiteral("TX ›") : QStringLiteral("RX ‹");
+  if (isTx && tag == QLatin1String("timer")) tagLabel = QStringLiteral("TX › [定时]");
+  else if (isTx && tag == QLatin1String("batch")) tagLabel = QStringLiteral("TX › [批量]");
+  else if (isTx && tag == QLatin1String("reply")) tagLabel = QStringLiteral("TX › [自动应答]");
+  else if (isTx && tag == QLatin1String("preset")) tagLabel = QStringLiteral("TX › [指令库]");
+  queueSerialConsoleLine(QStringLiteral("[%1] %2 %3").arg(ts, tagLabel, body));
+}
+
+bool WizardController::saveSerialRawBin(const QString& pathOrUrl, bool includeTx)
+{
+  const QString localPath = pathOrUrl.startsWith(QStringLiteral("file:")) ? QUrl(pathOrUrl).toLocalFile() : pathOrUrl;
+  QSaveFile f(localPath);
+  const QByteArray& data = includeTx ? m_serialAllRaw : m_serialRxRaw;
+  if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit()) {
+    m_statusText = QStringLiteral("保存原始二进制失败：%1").arg(f.errorString());
+    Q_EMIT statusChanged();
+    return false;
+  }
+  m_statusText = QStringLiteral("已保存原始字节文件（%1 字节）").arg(data.size());
+  Q_EMIT statusChanged();
+  return true;
+}
+
+bool WizardController::exportSerialLogText(const QString& pathOrUrl)
+{
+  const QString localPath = pathOrUrl.startsWith(QStringLiteral("file:")) ? QUrl(pathOrUrl).toLocalFile() : pathOrUrl;
+  QSaveFile f(localPath);
+  const QByteArray data = (m_serialLogLines.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8();
+  if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit()) {
+    m_statusText = QStringLiteral("导出日志失败：%1").arg(f.errorString());
+    Q_EMIT statusChanged();
+    return false;
+  }
+  m_statusText = QStringLiteral("已导出带时间戳日志");
+  Q_EMIT statusChanged();
+  return true;
+}
+
+QString WizardController::recentSerialHexForAi() const
+{
+  QStringList lines;
+  const int start = qMax(0, m_serialRecentFrames.size() - 20);
+  for (int i = start; i < m_serialRecentFrames.size(); ++i) {
+    const QVariantMap m = m_serialRecentFrames.at(i).toMap();
+    lines.append(QStringLiteral("[%1] %2 %3").arg(m.value(QStringLiteral("time")).toString(),
+                                                  m.value(QStringLiteral("dir")).toString(),
+                                                  m.value(QStringLiteral("hex")).toString()));
+  }
+  return lines.join(QLatin1Char('\n')).left(2400);
 }
 
 } // namespace Sa

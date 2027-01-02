@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
@@ -38,7 +40,7 @@ public:
   bool busy() const { return m_busy; }
   bool waitingConfirmation() const { return !m_pendingConfirm.isEmpty(); }
   QString streamingText() const { return m_streamingText; }
-  bool hasApiKey() const;
+  bool hasApiKey() const { return m_hasApiKey; }
 
   QString baseUrl() const;
   void setBaseUrl(const QString& v);
@@ -68,6 +70,10 @@ private:
   QString confirmSummaryFor(const QString& name, const QJsonObject& args) const;
   void runApprovedToolAndAppendResult(const QString& id, const QString& name, const QJsonObject& args, bool userApproved);
   void refreshSystemPrompt();
+  void refreshApiKeyAsync();
+  QString m_cachedKey;
+  bool m_hasApiKey = false;
+  std::atomic<bool> m_keyLoadInFlight{false};
 
   LlmClient m_client;
 

@@ -14,6 +14,11 @@ ColumnLayout {
   property bool keyBarOpen: false
   signal switchToForm()
 
+  function prefillPrompt(text) {
+    inputArea.text = text
+    inputArea.forceActiveFocus()
+  }
+
   function sendCurrent() {
     const t = inputArea.text.trim()
     if (t.length === 0 || Cpp_Agent.busy || Cpp_Agent.waitingConfirmation)

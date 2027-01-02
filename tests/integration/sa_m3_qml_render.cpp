@@ -40,7 +40,9 @@ void renderMsgHandler(QtMsgType type, const QMessageLogContext&, const QString& 
 class ThemeStub : public QObject {
   Q_OBJECT
   Q_PROPERTY(QVariantMap colors READ colors CONSTANT)
+  Q_PROPERTY(QVariantMap styles READ styles CONSTANT)
 public:
+  QVariantMap styles() const { return {}; }
   QVariantMap colors() const {
     return {
       {QStringLiteral("base"), QStringLiteral("#ffffff")},
